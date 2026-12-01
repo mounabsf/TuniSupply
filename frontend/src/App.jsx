@@ -23,6 +23,9 @@ import OperationForm from "./pages/OperationForm.jsx";
 import RequireAuth from "./auth/RequireAuth.jsx";
 import Stocks from "./pages/Stocks.jsx";
 import StockForm from "./pages/StockForm.jsx";
+import AlertesPenurie from "./pages/AlertesPenurie.jsx";
+import IncoherencesVolume from "./pages/IncoherencesVolume.jsx";
+import SeuilsStock from "./pages/SeuilsStock.jsx";
 
 import InventoryApp from "./pages/InventoryApp.jsx";
 import Stock from "./pages/Stock.jsx";
@@ -66,6 +69,10 @@ export default function App() {
         <Route path="/ressources" element={<Ressources />} />
         <Route path="/ressources/nouveau" element={<LotForm />} />
         <Route path="/ressources/:id/modifier" element={<LotForm />} />
+        <Route path="/ressources/alertes" element={<AlertesPenurie />} />
+<Route path="/ressources/incoherences" element={<IncoherencesVolume />} />
+<Route path="/ressources/seuils" element={<SeuilsStock />} />
+
         {/* ===== Module Anomalies & alertes ===== */}
         <Route path="/anomalies" element={<Anomalies />} />
         <Route path="/anomalies/nouveau" element={<AnomalieForm />} />

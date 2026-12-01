@@ -74,8 +74,9 @@ actions: [
     actions: [
       { label: "Ajouter un lot", icon: PlusCircle, to: "/ressources/nouveau" },
       { label: "Ressources en temps réel", icon: Warehouse, to: "/ressources", end: true },
-      { label: "Alertes de pénurie", icon: Bell },
-      { label: "Incohérences de volume", icon: ShieldAlert },
+      { label: "Alertes de pénurie", icon: Bell, to: "/ressources/alertes" },
+      { label: "Incohérences de volume", icon: ShieldAlert, to: "/ressources/incoherences" },
+      { label: "Seuils de pénurie", icon: Gauge, to: "/ressources/seuils" },
     ],
   },
   {
