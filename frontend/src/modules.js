@@ -1,7 +1,8 @@
+import { ALERTES_ACTIVE, LIEES_ACTIVE } from "./anomaliesConfig.js";
 import {
   AlertTriangle, Boxes, Brain, ClipboardList, Gauge, Map, MapPinned,
   PlusCircle, ShieldAlert, Sparkles, Truck, Warehouse, Bell,
-  Package, Route, Search, UserCog, UserPlus, Users,
+  Package, Route, Search, UserCog, UserPlus, Users, Building2,
 } from "lucide-react";
 
 export const modules = [
@@ -56,8 +57,9 @@ actions: [
     actions: [
       { label: "Anomalies signalées", icon: AlertTriangle, to: "/anomalies", end: true },
       { label: "Nouveau signalement", icon: PlusCircle, to: "/anomalies/nouveau" },
-      { label: "Alertes prioritaires", icon: Bell, to: "/anomalies/alertes" },
-      { label: "Anomalies liées", icon: Search, to: "/anomalies/liees" },
+      { label: "Alertes prioritaires", icon: Bell, to: ALERTES_ACTIVE ? "/anomalies/alertes" : undefined, note: "sprint suivant" },
+      // sans « to », le menu l'affiche grisé et non cliquable (voir LIEES_ACTIVE dans anomaliesConfig.js)
+      { label: "Anomalies liées", icon: Search, to: LIEES_ACTIVE ? "/anomalies/liees" : undefined, note: "sprint suivant" },
     ],
   },
   {
@@ -94,6 +96,22 @@ actions: [
       { label: "Planifier une opération", icon: Route, to: "/logistique/nouvelle" },
       { label: "Consulter les opérations", icon: Truck, to: "/logistique", end: true },
       { label: "Niveau de risque d'une zone", icon: Gauge },
+    ],
+  },
+  {
+    key: "fournisseurs",
+    title: "Fournisseurs",
+    short: "Fournisseurs",
+    owner: "Tout le groupe",
+    icon: Building2,
+    base: "/fournisseurs",
+    prefixes: ["/fournisseurs"],
+    ready: true,
+    description: "Suivi des fournisseurs, de leur fiabilité et de leurs livraisons.",
+    tone: { bg: "bg-sky-50", text: "text-sky-600", grad: "from-sky-500 to-blue-600" },
+    actions: [
+      { label: "Liste des fournisseurs", icon: Building2, to: "/fournisseurs", end: true },
+      { label: "Ajouter un fournisseur", icon: UserPlus, to: "/fournisseurs/nouveau" },
     ],
   },
   {
