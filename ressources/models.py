@@ -68,3 +68,19 @@ class RessourceSubventionnee(models.Model):
     @property
     def valeur_totale(self):
         return self.quantite_totale_lot * self.prix_achat_etat
+
+
+class SeuilStock(models.Model):
+    """Seuil critique d'un type de ressource (tous centres confondus).
+    En dessous de ce seuil, une alerte de pénurie est générée (voir analyse.py)."""
+    type_ressource = models.CharField("type de ressource", max_length=100, unique=True)
+    seuil_critique = models.DecimalField("seuil critique", max_digits=12, decimal_places=2,
+                                         validators=[MinValueValidator(Decimal("0.01"))])
+
+    class Meta:
+        ordering = ["type_ressource"]
+        verbose_name = "seuil de pénurie"
+        verbose_name_plural = "seuils de pénurie"
+
+    def __str__(self):
+        return f"{self.type_ressource} : seuil {self.seuil_critique}"

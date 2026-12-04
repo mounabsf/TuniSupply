@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
-from .models import CentreDistribution, RessourceSubventionnee
+from .analyse import normaliser
+from .models import CentreDistribution, RessourceSubventionnee, SeuilStock
 
 
 class CentreDistributionSerializer(serializers.ModelSerializer):
@@ -30,4 +31,23 @@ class RessourceSubventionneeSerializer(serializers.ModelSerializer):
             doublons = doublons.exclude(pk=self.instance.pk)
         if doublons.exists():
             raise serializers.ValidationError("Ce numéro de lot existe déjà.")
+        return valeur
+
+
+class SeuilStockSerializer(serializers.ModelSerializer):
+    # déclaré à la main pour avoir un message d'unicité clair en français
+    type_ressource = serializers.CharField(max_length=100)
+
+    class Meta:
+        model = SeuilStock
+        fields = ["id", "type_ressource", "seuil_critique"]
+
+    def validate_type_ressource(self, valeur):
+        valeur = " ".join(valeur.split())
+        if not valeur:
+            raise serializers.ValidationError("Le type de ressource est obligatoire.")
+        # « Farine » et « farine » sont le même type
+        for autre in SeuilStock.objects.exclude(pk=getattr(self.instance, "pk", None)):
+            if normaliser(autre.type_ressource) == normaliser(valeur):
+                raise serializers.ValidationError("Un seuil existe déjà pour ce type de ressource.")
         return valeur
