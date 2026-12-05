@@ -27,6 +27,7 @@ import StockForm from "./pages/StockForm.jsx";
 import AlertesPenurie from "./pages/AlertesPenurie.jsx";
 import IncoherencesVolume from "./pages/IncoherencesVolume.jsx";
 import SeuilsStock from "./pages/SeuilsStock.jsx";
+import AvanceeDetail from "./pages/AvanceeDetail.jsx";
 
 import InventoryApp from "./pages/InventoryApp.jsx";
 import Stock from "./pages/Stock.jsx";
@@ -68,7 +69,7 @@ export default function App() {
         <Route path="/demandes/nouvelle" element={<DemandeForm />} />
         <Route path="/demandes/:id/modifier" element={<DemandeForm />} />
         <Route path="/regroupement" element={<Regroupement />} />
-
+<Route path="/demandes/avancees/:slug" element={<AvanceeDetail />} />
         {/* ===== Module Ressources (Oumaima) ===== */}
         <Route path="/ressources" element={<Ressources />} />
         <Route path="/ressources/nouveau" element={<LotForm />} />

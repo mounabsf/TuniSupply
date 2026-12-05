@@ -55,8 +55,16 @@ export default function Home() {
   const { user } = useAuth();
   const { d, erreur, charger } = useDashboard();
   const [produitsStock, setProduitsStock] = useState([]);
-  useEffect(() => {
-    api.get("/stock/products/").then(setProduitsStock).catch(() => {});
+   const [lots, setLots] = useState([]);
+  const [operations, setOperations] = useState([]);
+
+  // L'API peut renvoyer une liste directe ou { results: [...] } (pagination)
+  const liste = (r) => (Array.isArray(r) ? r : r?.results ?? []);
+
+    useEffect(() => {
+    api.get("/stock/products/").then(setProduitsStock).catch((e) => console.error("stock", e));
+    api.get("/ressources/lots/").then((r) => { console.log("lots", r); setLots(liste(r)); }).catch((e) => console.error("ressources", e));
+    api.get("/operations/").then((r) => { console.log("operations", r); setOperations(liste(r)); }).catch((e) => console.error("logistique", e));
   }, []);
   if (erreur && !d) {
     return (
@@ -112,6 +120,49 @@ export default function Home() {
             }))} />
           ) : (
             <p className="py-8 text-center text-sm text-slate-400">Aucun produit en stock.</p>
+          )}
+        </Carte>
+      );
+    }
+        if (m.key === "ressources") {
+      // quantité totale par type de ressource (5 plus gros)
+      const parType = {};
+      lots.forEach((l) => {
+        parType[l.type_ressource] = (parType[l.type_ressource] || 0) + Number(l.quantite_totale_lot || 0);
+      });
+      const top = Object.entries(parType).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      return (
+        <Carte key={m.key} titre={m.title} module={m}>
+          {top.length ? (
+            <Barres items={top.map(([nom, q], k) => ({
+              label: nom,
+              value: Math.round(q),
+              color: [COULEURS.terracotta, COULEURS.dore, COULEURS.olive, COULEURS.chocolat, COULEURS.sable][k],
+            }))} />
+          ) : (
+            <p className="py-8 text-center text-sm text-slate-400">Aucun lot en réserve.</p>
+          )}
+        </Carte>
+      );
+    }
+
+    if (m.key === "logistique") {
+      const STATUTS = [
+        ["PLANIFIEE", "Planifiée", COULEURS.dore],
+        ["EN_COURS", "En cours", COULEURS.terracotta],
+        ["TERMINEE", "Terminée", COULEURS.olive],
+        ["ANNULEE", "Annulée", COULEURS.sable],
+      ];
+      return (
+        <Carte key={m.key} titre={m.title} module={m}>
+          {operations.length ? (
+            <Anneau legende="Opérations" centre="opérations"
+              parts={STATUTS.map(([code, label, color]) => ({
+                label, color,
+                value: operations.filter((o) => o.statut_livraison === code).length,
+              }))} />
+          ) : (
+            <p className="py-8 text-center text-sm text-slate-400">Aucune opération planifiée.</p>
           )}
         </Carte>
       );
