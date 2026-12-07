@@ -1,6 +1,8 @@
 from rest_framework import serializers
-from .models import Avancee, Commerce, DemandeAllocation, LigneDemande, Produit
+from .models import Commerce, DemandeAllocation, LigneDemande, Produit
 from .services import calculer_score
+
+
 class ProduitSerializer(serializers.ModelSerializer):
     class Meta:
         model = Produit
@@ -8,25 +10,13 @@ class ProduitSerializer(serializers.ModelSerializer):
 
 
 class CommerceSerializer(serializers.ModelSerializer):
-    zone_nom = serializers.CharField(
-        source="zone.nom",
-        read_only=True
-    )
-
+    zone_nom = serializers.CharField(source="zone.nom", read_only=True)
     commercant_id = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Commerce
-        fields = [
-            "id",
-            "nom_boutique",
-            "zone",
-            "zone_nom",
-            "commercant_id",
-            "adresse",
-            "latitude",
-            "longitude",
-        ]
+        fields = ["id", "nom_boutique", "zone_nom", "commercant_id"]
+
 
 class LigneSerializer(serializers.ModelSerializer):
     produit_nom = serializers.CharField(source="produit.nom", read_only=True)
@@ -70,21 +60,3 @@ class DemandeSerializer(serializers.ModelSerializer):
             instance.lignes.all().delete()
             self._save_lignes(instance, lignes)
         return instance
-
-
-class AvanceeMenuSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Avancee
-        fields = ["id", "slug", "nom_menu", "icone", "statut"]
-
-
-class AvanceeDetailSerializer(serializers.ModelSerializer):
-    etapes = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Avancee
-        fields = ["id", "slug", "nom_menu", "titre", "icone", "objectif",
-                  "description", "composant", "statut", "etapes"]
-
-    def get_etapes(self, obj):
-        return [e.texte for e in obj.etapes.all()]

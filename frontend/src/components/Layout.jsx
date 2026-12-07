@@ -1,11 +1,10 @@
+import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Bell, Home, LogOut, ShoppingBasket, UserRound } from "lucide-react";
 import { isModuleActive, visibleModules } from "../modules.js";
 import { useAuth } from "../auth/context.js";
 import { ROLE_BADGES, ROLE_LABELS, initiales, nomComplet } from "../roles.js";
-import { useEffect, useState } from "react";
-import * as Icons from "lucide-react";
-import { api } from "../api.js";
+
 // liens du menu
 const side = ({ isActive }) =>
   `flex items-center justify-center gap-3 rounded-2xl px-3 py-3 text-sm font-semibold transition lg:justify-start ${
@@ -16,7 +15,6 @@ const side = ({ isActive }) =>
 
 // Avatar + menu déroulant (profil, déconnexion)
 function UserMenu() {
-
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [ouvert, setOuvert] = useState(false);
@@ -64,17 +62,11 @@ function UserMenu() {
 }
 
 export default function Layout() {
-  const [avancees, setAvancees] = useState([]);
-
   const { pathname } = useLocation();
   const { user } = useAuth();
   const menu = visibleModules(user); // les modules « admin » n'apparaissent qu'aux administrateurs
   const active = menu.find((m) => isModuleActive(m, pathname));
-useEffect(() => {
-  api.get("/avancees/")
-    .then(setAvancees)
-    .catch(() => setAvancees([]));
-}, []);
+
   return (
     <div className="min-h-screen">
       {/* ============ NAVBAR EN HAUT ============ */}
@@ -160,30 +152,8 @@ useEffect(() => {
                   <span className="hidden lg:inline">{title}</span>
                 </NavLink>
               ))}
-{/* ============ AVANCÉES ============ */}
-{active?.key === "demandes" && avancees.length > 0 && (
-  <>
-    <p className="mt-6 hidden px-3 text-xs font-bold uppercase tracking-wide text-slate-400 lg:block">
-      Avancées
-    </p>
+        </nav>
 
-    {avancees.map((a) => {
-      const Icone = Icons[a.icone] || Icons.Sparkles;
-
-      return (
-        <NavLink
-          key={a.id}
-          to={`/demandes/avancees/${a.slug}`}
-          title={a.nom_menu}
-          className={side}
-        >
-          <Icone size={20} />
-          <span className="hidden lg:inline">{a.nom_menu}</span>
-        </NavLink>
-      );
-    })}
-  </>
-)} </nav>
         <div className="hidden rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 p-4 text-white lg:block">
           <p className="text-sm font-bold">Besoin d'aide ?</p>
           <p className="mt-1 text-xs text-emerald-50">Chaque module est géré par un membre de l'équipe.</p>

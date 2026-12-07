@@ -138,3 +138,10 @@ h1 em, h2 em {
   transition: transform .2s ease, filter .2s ease;
 }
 .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.06); }
+/* Animations de la page Anomalies (apparition des cartes, déploiement d'une carte) */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+.anim-fade-up { animation: fadeUp .5s cubic-bezier(.2, .7, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .anim-fade-up { animation: none; } }
