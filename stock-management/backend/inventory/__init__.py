@@ -1,1 +1,0 @@
-"""Inventory and stock management."""

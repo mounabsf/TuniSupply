@@ -184,6 +184,11 @@ export default function Stock() {
 
   useEffect(() => { charger(); }, [recherche, niveau, categorie]); // eslint-disable-line
 
+  // le lien « Nouveau produit » du menu (/stock/nouveau) ouvre le formulaire
+  useEffect(() => {
+    if (pathname.endsWith("/nouveau")) setFenetre({ type: "produit" });
+  }, [pathname]);
+
   const fermer = () => {
     setFenetre(null);
     if (pathname.endsWith("/nouveau")) navigate("/stock", { replace: true });
@@ -225,6 +230,13 @@ export default function Stock() {
             <button onClick={() => setFenetre({ type: "produit" })} className={btnPrimaire}><Plus size={18} /> Nouveau produit</button>
           </div>
         )}
+          <h1 className="text-3xl font-extrabold text-slate-800">Stocks des commerces</h1>
+          <p className="text-slate-500">Suivez vos produits, vos niveaux de stock et les mouvements récents.</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <button onClick={() => setFenetre({ type: "mouvement" })} className={btnSecondaire}><ArrowLeftRight size={18} /> Mouvement</button>
+          <button onClick={() => setFenetre({ type: "produit" })} className={btnPrimaire}><Plus size={18} /> Nouveau produit</button>
+        </div>
       </div>
 
       {erreur && (
@@ -299,12 +311,28 @@ export default function Stock() {
                 </button>
               </div>
             )}
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => setFenetre({ type: "mouvement", produit: p })}
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+                <ArrowLeftRight size={14} /> Mouvement
+              </button>
+              <button onClick={() => setFenetre({ type: "produit", produit: p })}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                <Pencil size={14} /> Modifier
+              </button>
+              <button onClick={() => supprimer(p)}
+                className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-3 py-1.5 text-sm font-semibold text-rose-600 hover:bg-rose-100">
+                <Trash2 size={14} /> Retirer
+              </button>
+            </div>
           </div>
         ))}
       </div>
 
       {fenetreVisible?.type === "produit" && <FormProduit produit={fenetreVisible.produit} onClose={fermer} onSave={enregistrerProduit} />}
       {fenetreVisible?.type === "mouvement" && <FormMouvement produits={tous} produit={fenetreVisible.produit} onClose={fermer} onSave={enregistrerMouvement} />}
+      {fenetre?.type === "produit" && <FormProduit produit={fenetre.produit} onClose={fermer} onSave={enregistrerProduit} />}
+      {fenetre?.type === "mouvement" && <FormMouvement produits={tous} produit={fenetre.produit} onClose={fermer} onSave={enregistrerMouvement} />}
     </div>
   );
 }

@@ -46,6 +46,21 @@ export default function StockHistorique() {
         });
       });
     return () => { active = false; };
+  const [mouvements, setMouvements] = useState([]);
+  const [produits, setProduits] = useState([]);
+  const [produit, setProduit] = useState("all");
+  const [erreur, setErreur] = useState("");
+  const [chargement, setChargement] = useState(true);
+
+  useEffect(() => { api.get("/stock/products/").then(setProduits).catch(() => {}); }, []);
+
+  useEffect(() => {
+    setChargement(true);
+    setErreur("");
+    api.get(`/stock/movements/${produit === "all" ? "" : `?product=${produit}`}`)
+      .then(setMouvements)
+      .catch(() => setErreur("Impossible de charger l'historique."))
+      .finally(() => setChargement(false));
   }, [produit]);
 
   return (
@@ -70,6 +85,13 @@ export default function StockHistorique() {
           <p className="rounded-3xl bg-white p-10 text-center text-slate-400 shadow">Aucun mouvement pour le moment.</p>
         )}
         {mouvementsAffiches.map((m) => {
+      {erreur && <p className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-600">{erreur}</p>}
+
+      <div className="mt-6 space-y-4">
+        {!chargement && mouvements.length === 0 && (
+          <p className="rounded-3xl bg-white p-10 text-center text-slate-400 shadow">Aucun mouvement pour le moment.</p>
+        )}
+        {mouvements.map((m) => {
           const t = TYPES[m.movement_type] || TYPES.adjustment;
           const Icone = t.icone;
           const signe = m.movement_type === "out" ? "-" : m.quantity > 0 ? "+" : "";

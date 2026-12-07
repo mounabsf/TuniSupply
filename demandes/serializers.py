@@ -1,5 +1,6 @@
 from collections import Counter
 
+from django.db import transaction
 from rest_framework import serializers
 from .models import Commerce, DemandeAllocation, LigneDemande, Produit
 from .services import calculer_score
@@ -106,15 +107,17 @@ class DemandeSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         lignes = validated_data.pop("lignes")
-        demande = DemandeAllocation.objects.create(**validated_data)
-        self._save_lignes(demande, lignes)
+        with transaction.atomic():
+            demande = DemandeAllocation.objects.create(**validated_data)
+            self._save_lignes(demande, lignes)
         return demande
 
     def update(self, instance, validated_data):
         lignes = validated_data.pop("lignes", None)
-        instance.commerce = validated_data.get("commerce", instance.commerce)
-        instance.save()
-        if lignes is not None:
-            instance.lignes.all().delete()
-            self._save_lignes(instance, lignes)
+        with transaction.atomic():
+            instance.commerce = validated_data.get("commerce", instance.commerce)
+            instance.save()
+            if lignes is not None:
+                instance.lignes.all().delete()
+                self._save_lignes(instance, lignes)
         return instance

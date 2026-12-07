@@ -4,6 +4,7 @@ from rest_framework.test import APITestCase
 from django.contrib.auth import get_user_model
 
 from comptes.models import Profil, Role
+
 from .models import Product, StockMovement
 
 
@@ -11,6 +12,11 @@ class InventoryApiTests(APITestCase):
     def setUp(self):
         user = self.create_user('inventory-admin', Role.ADMIN)
         self.client.force_authenticate(user=user)
+        self.admin = get_user_model().objects.create_superuser(
+            username='inventory-admin',
+            password='test-pass',
+        )
+        self.client.force_authenticate(self.admin)
         self.product = Product.objects.create(
             sku='UNI-001',
             name='Cahier A4',
@@ -26,6 +32,21 @@ class InventoryApiTests(APITestCase):
         profile.role = role
         profile.save(update_fields=['role'])
         return get_user_model().objects.get(pk=user.pk)
+    def test_internal_inventory_api_is_admin_only(self):
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.get('/api/stock/products/').status_code, status.HTTP_401_UNAUTHORIZED)
+
+        merchant = get_user_model().objects.create_user(username='inventory-merchant')
+        Profil.objects.update_or_create(
+            user=merchant,
+            defaults={"role": Role.COMMERCANT},
+        )
+        self.client.force_authenticate(merchant)
+        self.assertEqual(self.client.get('/api/stock/products/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get('/api/stock/dashboard/').status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get('/api/stock/products/').status_code, status.HTTP_200_OK)
 
     def test_create_product_records_initial_stock(self):
         response = self.client.post(
@@ -184,3 +205,4 @@ class InventoryApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Product.objects.get(sku='GROSS-01').quantity, 3)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)

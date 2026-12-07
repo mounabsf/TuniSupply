@@ -22,12 +22,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # SECURITY WARNING: keep the secret key used in production secret!
 import os 
 from dotenv import load_dotenv 
-# Charger les variables du fichier .env 
 load_dotenv(BASE_DIR / '.env') 
 # Récupérer la clé secrète 
 SECRET_KEY = os.getenv('SECRET_KEY') 
 # Récupérer DEBUG 
-DEBUG = os.getenv('DEBUG', 'False') == 'True' 
+DEBUG = os.getenv('DEBUG', 'False') == 'True'
 ALLOWED_HOSTS = []
 
 
@@ -45,9 +44,12 @@ INSTALLED_APPS = [
     'anomalies',
     'comptes',
     'dashboard',
+    'logistique',
     'stocks',
-    'inventory.apps.InventoryConfig',
+    'fournisseurs',
     'rest_framework',
+    'inventory.apps.InventoryConfig',
+
 ]
 
 MIDDLEWARE = [
@@ -127,6 +129,10 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / "static"]
+
+# Photos de preuve des signalements (module Anomalies) : stockées dans media/, servies sur /media/
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 
 # Default primary key field type

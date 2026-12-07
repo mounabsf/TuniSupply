@@ -128,7 +128,7 @@ export default function StockForm() {
       <div className="mt-5 grid gap-5 sm:grid-cols-2">
         <label className="block text-sm font-semibold text-slate-700">
           Quantité
-          <input required min="0" step="1" type="number" name="quantite" value={form.quantite}
+          <input required min="0" step="0.01" type="number" name="quantite" value={form.quantite}
             onChange={modifier} className={input} />
         </label>
         <label className="block text-sm font-semibold text-slate-700">

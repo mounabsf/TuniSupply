@@ -7,7 +7,8 @@ import { COULEURS } from "../couleurs.js";
 import { visibleModules } from "../modules.js";
 import { useAuth } from "../auth/context.js";
 import { useDashboard } from "../hooks.js";
-
+import { useEffect, useState } from "react";
+import { api } from "../api.js";
 const COULEUR_STATUT = {
   EN_ATTENTE: COULEURS.dore, ACCEPTEE: COULEURS.terracotta, LIVREE: COULEURS.olive,
   REFUSEE: COULEURS.brique, ANNULEE: COULEURS.sable,
@@ -15,6 +16,13 @@ const COULEUR_STATUT = {
 const COULEUR_TYPE = {
   PRIX_ABUSIF: COULEURS.brique, STOCKAGE_EXCESSIF: COULEURS.dore,
   PRODUIT_PERIME: COULEURS.terracotta, AUTRE: COULEURS.sable,
+};
+const LIEN_DEMARRAGE = {
+  ADMIN: { to: "/demandes", label: "Gérer les demandes" },
+  COMMERCANT: { to: "/demandes", label: "Mes demandes" },
+  GROSSISTE: { to: "/demandes", label: "Traiter les demandes" },
+  LOGISTICIEN: { to: "/logistique", label: "Opérations logistiques" },
+  INSPECTEUR: { to: "/anomalies", label: "Consulter les signalements" },
 };
 
 // Cadre d'une carte-graphique : titre (+ icône du module) puis le graphique, rien d'autre.
@@ -53,7 +61,35 @@ function Attente({ m }) {
 export default function Home() {
   const { user } = useAuth();
   const { d, erreur, charger } = useDashboard();
+  const [produitsStock, setProduitsStock] = useState([]);
+  const [erreurStock, setErreurStock] = useState("");
+  useEffect(() => {
+    let active = true;
+    const chargerStock = user?.role === "ADMIN"
+      ? api.get("/stock/products/").then((produits) => produits.map((produit) => ({
+        name: produit.name,
+        quantity: Number(produit.quantity),
+        is_low_stock: produit.is_low_stock,
+      })))
+      : ["COMMERCANT", "INSPECTEUR"].includes(user?.role)
+        ? api.get("/stocks/").then((stocks) => stocks.map((stock) => ({
+          name: `${stock.commerce_nom} · ${stock.produit_nom}`,
+          quantity: Number(stock.quantite),
+          is_low_stock: stock.est_critique,
+        })))
+        : Promise.resolve([]);
 
+    chargerStock
+      .then((stocks) => {
+        if (!active) return;
+        setProduitsStock(stocks);
+        setErreurStock("");
+      })
+      .catch(() => {
+        if (active) setErreurStock("Impossible de charger les stocks.");
+      });
+    return () => { active = false; };
+  }, [user?.role]);
   if (erreur && !d) {
     return (
       <div className="rounded-3xl bg-white p-10 text-center shadow-lg shadow-slate-200/60">
@@ -71,6 +107,7 @@ export default function Home() {
   }
 
   const dates = d.demandes_par_jour.map((j) => j.date);
+  const lienDemarrage = LIEN_DEMARRAGE[user?.role];
 
   // Le graphique de chaque module : ceux de l'app (demandes, anomalies, comptes) ou celui qu'un module
   // enregistre lui-même (premier graphique de sa section) ; sinon un aperçu « en développement ».
@@ -106,6 +143,25 @@ export default function Home() {
             parts={d.comptes.par_role.map((r, k) => ({ label: r.label, value: r.n, color: [COULEURS.brique, COULEURS.dore, COULEURS.olive, COULEURS.chocolat][k] }))} />
         </Carte>
       );
+                if (m.key === "stocks") {
+      // les 5 produits les plus en stock
+      const top = [...produitsStock].sort((a, b) => b.quantity - a.quantity).slice(0, 5);
+      return (
+        <Carte key={m.key} titre={m.title} module={m}>
+          {erreurStock ? (
+            <p role="alert" className="py-8 text-center text-sm text-rose-600">{erreurStock}</p>
+          ) : top.length ? (
+            <Barres items={top.map((p) => ({
+              label: p.name,
+              value: p.quantity,
+              color: p.quantity === 0 ? COULEURS.brique : p.is_low_stock ? COULEURS.dore : COULEURS.olive,
+            }))} />
+          ) : (
+            <p className="py-8 text-center text-sm text-slate-400">Aucun produit en stock.</p>
+          )}
+        </Carte>
+      );
+    }
     const section = d.sections.find((s) => s.cle === m.key);
     if (section?.graphiques[0])
       return <Carte key={m.key} titre={m.title} module={m}><Graphique g={section.graphiques[0]} /></Carte>;
@@ -133,16 +189,17 @@ export default function Home() {
           </h1>
 
           <p className="mt-4 text-emerald-50">
-            Demandes, stocks, anomalies, logistique et intelligence artificielle :
-            accédez à toutes les actions de la plateforme depuis cette page.
+            Accédez aux fonctionnalités de distribution correspondant à votre rôle.
           </p>
 
-          <Link
-            to="/demandes"
-            className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3 font-bold text-emerald-700 shadow-lg transition hover:-translate-y-0.5"
-          >
-            Commencer <ArrowRight size={18} />
-          </Link>
+          {lienDemarrage && (
+            <Link
+              to={lienDemarrage.to}
+              className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3 font-bold text-emerald-700 shadow-lg transition hover:-translate-y-0.5"
+            >
+              {lienDemarrage.label} <ArrowRight size={18} />
+            </Link>
+          )}
         </div>
       </section>
 
