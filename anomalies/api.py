@@ -1,4 +1,3 @@
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Value, When
@@ -7,13 +6,15 @@ from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
 from comptes.authentication import SessionAuthentication401
 from comptes.models import Role, role_de
+from comptes.permissions import IsAdminOrInspector
 
-from demandes.models import ZoneGeographique
+from demandes.models import Commerce, ZoneGeographique
 
 from .models import (Alerte, CommentaireSignalement, Inspecteur, PhotoSignalement,
                      SignalementAnomalie, Urgence)
@@ -26,15 +27,6 @@ from .services import (analyser_liens, changer_statut, changer_statut_groupe, gr
                        marquer_doublon, resume_des_liens, enregistrer_creation, filtrer_signalements, rattacher_a_alerte,
                        signalements_lies, statistiques_signalements, supprimer_signalement,
                        synchroniser_alertes, trier_signalements)
-
-
-def inspecteur_courant():
-    """TEMPORAIRE (développement) : pas encore de login, on utilise le premier superuser
-    comme inspecteur. À remplacer par request.user.inspecteur quand l'authentification existera."""
-    user = get_user_model().objects.filter(is_superuser=True).first()
-    if user is None:
-        return None
-    return fiche_inspecteur(user)
 
 
 def fiche_inspecteur(user):
@@ -50,19 +42,18 @@ def fiche_inspecteur(user):
 
 
 def inspecteur_de(user):
-    """Auteur d'un nouveau signalement : le compte connecté s'il est administrateur ou inspecteur
-    (c'est ce qui lui permettra de le modifier ensuite) ; sinon on garde le comportement provisoire."""
+    """Un signalement marchand n'est pas attribué artificiellement à un administrateur."""
     if role_de(user) in (Role.ADMIN, Role.INSPECTEUR):
         return fiche_inspecteur(user)
-    return inspecteur_courant()
+    return None
 
 
 class SignalementPermission(BasePermission):
-    """Lire / créer : tout compte connecté. Modifier / supprimer : administrateur ou auteur du signalement."""
+    """Les commerçants voient leurs signalements; les inspecteurs et admins gèrent le suivi."""
     message = "Seul un administrateur ou l'inspecteur auteur peut modifier ou supprimer ce signalement."
 
     def has_permission(self, request, view):
-        return request.user.is_authenticated
+        return role_de(request.user) in (Role.ADMIN, Role.INSPECTEUR, Role.COMMERCANT)
 
     def has_object_permission(self, request, view, obj):
         if request.method in ("GET", "HEAD", "OPTIONS"):
@@ -103,6 +94,11 @@ class SignalementViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
               .prefetch_related("alertes")
               .annotate(nb_photos_ann=Count("photos", distinct=True),
                         nb_commentaires_ann=Count("commentaires", distinct=True)))
+        role = role_de(self.request.user)
+        if role == Role.COMMERCANT:
+            qs = qs.filter(commerce__commercant=self.request.user)
+        elif role not in (Role.ADMIN, Role.INSPECTEUR):
+            return qs.none()
         if self.action == "retrieve":
             qs = qs.prefetch_related("photos", "commentaires__auteur", "historique__auteur")
         if self.action == "list":   # filtres + tri ne concernent que la liste
@@ -117,6 +113,10 @@ class SignalementViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
 
     @transaction.atomic
     def perform_create(self, serializer):
+        if role_de(self.request.user) == Role.COMMERCANT:
+            commerce = serializer.validated_data.get("commerce")
+            if commerce is None or commerce.commercant_id != self.request.user.pk:
+                raise PermissionDenied("Vous devez signaler un problème lié à l'un de vos commerces.")
         inspecteur = inspecteur_de(self.request.user)
         signalement = serializer.save(inspecteur=inspecteur)
         enregistrer_creation(signalement, self.request.user)
@@ -211,7 +211,7 @@ class SignalementViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
     def analyse(self, request, pk=None):
         """Anomalies liées avec score / force / motifs, plus le résumé chiffré du groupe."""
         signalement = self.objet_sans_droits(pk)
-        liens = analyser_liens(signalement)
+        liens = analyser_liens(signalement, queryset=self.get_queryset())
         ctx = self.get_serializer_context()
         liees = []
         for sig, score, force, motifs in liens:
@@ -224,6 +224,11 @@ class SignalementViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
     @action(detail=False, methods=["get"])
     def groupes(self, request):
         """Page d'accueil des anomalies liées : alertes de zone, commerces récidivistes, doublons probables."""
+        if not peut_traiter(request.user):
+            return Response(
+                {"detail": "Seul un administrateur ou un inspecteur peut consulter les groupes."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         return Response({"peut_traiter": peut_traiter(request.user), **groupes_anomalies()})
 
     @action(detail=False, methods=["post"], url_path="statut-groupe")
@@ -260,6 +265,10 @@ class SignalementViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
     def filtres(self, request):
         """Zones et gouvernorats proposés dans les filtres de la liste."""
         zones = ZoneGeographique.objects.order_by("gouvernorat", "nom")
+        if role_de(request.user) == Role.COMMERCANT:
+            zones = zones.filter(
+                pk__in=Commerce.objects.filter(commercant=request.user).values("zone_id")
+            )
         return Response({
             "gouvernorats": sorted({z.gouvernorat for z in zones}),
             "zones": [{"id": z.pk, "nom": z.nom, "gouvernorat": z.gouvernorat} for z in zones],
@@ -268,19 +277,19 @@ class SignalementViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
     @action(detail=False, methods=["get"])
     def stats(self, request):
         """Statistiques pour le tableau de bord de la page Anomalies."""
-        return Response(statistiques_signalements())
+        return Response(statistiques_signalements(queryset=self.get_queryset()))
 
     @action(detail=True, methods=["get"])
     def liees(self, request, pk=None):
         """Anomalies liées au signalement : même alerte ou même commerce."""
-        liees = signalements_lies(self.get_object())
+        liees = signalements_lies(self.get_object()).filter(pk__in=self.get_queryset().values("pk"))
         return Response(self.get_serializer(liees, many=True).data)
 
 
 class AlerteViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     serializer_class = AlerteSerializer
-    authentication_classes = []
-    permission_classes = [AllowAny]
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [IsAdminOrInspector]
 
     def get_queryset(self):
         rang = Case(

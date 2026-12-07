@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Pencil, Plus } from "lucide-react";
 import { api } from "../api.js";
+import { useAuth } from "../auth/context.js";
 
 const STATUTS = [
   ["", "Toutes"],
@@ -21,20 +22,50 @@ const BADGES = {
 };
 
 export default function Demandes() {
+  const { user } = useAuth();
   const [demandes, setDemandes] = useState([]);
   const [filtre, setFiltre] = useState("");
   const [erreur, setErreur] = useState("");
+  const [message, setMessage] = useState("");
 
-  const charger = () =>
-    api.get(`/demandes/${filtre ? `?statut=${filtre}` : ""}`).then(setDemandes).catch(() => setErreur("Impossible de charger les demandes."));
+  const charger = useCallback(() => (
+    api.get(`/demandes/${filtre ? `?statut=${filtre}` : ""}`)
+      .then(setDemandes)
+      .catch(() => setErreur("Impossible de charger les demandes."))
+  ), [filtre]);
 
-  useEffect(() => { charger(); }, [filtre]);
+  const peutCreer = user?.role === "COMMERCANT";
+  const peutAccepter = ["ADMIN", "GROSSISTE"].includes(user?.role);
+  const peutConfirmerLivraison = user?.role === "COMMERCANT";
+  const peutAnnuler = ["ADMIN", "COMMERCANT"].includes(user?.role);
+
+  useEffect(() => { charger(); }, [charger]);
 
   const changerStatut = async (id, action) => {
-    if (!window.confirm(action === "cloturer" ? "Clôturer cette demande ?" : "Annuler cette demande ?")) return;
+    const confirmation = action === "accepter"
+      ? "Confirmer cette demande ?"
+      : action === "cloturer"
+        ? "Confirmer la livraison ? Les quantités seront ajoutées au stock du commerce."
+        : "Annuler cette demande ?";
+    if (!window.confirm(confirmation)) return;
+    setErreur("");
+    setMessage("");
     try {
-      await api.post(`/demandes/${id}/statut/`, { action });
-      charger();
+      const resultat = await api.post(`/demandes/${id}/statut/`, { action });
+      if (action === "accepter") {
+        const nombre = resultat.operation_demande_nombre;
+        const minimum = resultat.operation_demandes_minimum;
+        setMessage(nombre !== null && nombre !== undefined
+          ? `Demande acceptée et ajoutée à l’opération (${nombre}/${minimum}). ${
+            nombre < minimum
+              ? `Encore ${minimum - nombre} demande(s) à accepter avant son démarrage.`
+              : "Le nombre minimum de demandes est atteint."
+          }`
+          : "Demande acceptée et ajoutée à la file de livraison.");
+      } else if (action === "cloturer") {
+        setMessage("Livraison confirmée; le stock du commerce a été mis à jour.");
+      }
+      await charger();
     } catch (e) {
       setErreur(e.detail || "Action impossible.");
     }
@@ -47,9 +78,11 @@ export default function Demandes() {
           <h1 className="text-3xl font-extrabold text-slate-800">Demandes d'allocation</h1>
           <p className="text-slate-500">Suivez l'avancement de vos demandes.</p>
         </div>
-        <Link to="/demandes/nouvelle" className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white shadow-lg shadow-emerald-600/30 transition hover:bg-emerald-700">
-          <Plus size={18} /> Nouvelle demande
-        </Link>
+        {peutCreer && (
+          <Link to="/demandes/nouvelle" className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white shadow-lg shadow-emerald-600/30 transition hover:bg-emerald-700">
+            <Plus size={18} /> Nouvelle demande
+          </Link>
+        )}
       </div>
 
       <div className="mt-6 flex flex-wrap gap-2">
@@ -67,6 +100,7 @@ export default function Demandes() {
       </div>
 
       {erreur && <p className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-600">{erreur}</p>}
+      {message && <p role="status" className="mt-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>}
 
       <div className="mt-6 space-y-4">
         {demandes.length === 0 && (
@@ -102,16 +136,21 @@ export default function Demandes() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {d.peut_modifier && (
+                {d.peut_modifier && ["ADMIN", "COMMERCANT"].includes(user?.role) && (
                   <Link to={`/demandes/${d.id}/modifier`} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                     <Pencil size={14} /> Modifier
                   </Link>
                 )}
-                {!d.est_terminee && (
-                  <>
-                    <button onClick={() => changerStatut(d.id, "cloturer")} className="rounded-xl bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">Clôturer</button>
+                {!d.est_terminee && peutAccepter && d.statut === "EN_ATTENTE" && (
+                  <button onClick={() => changerStatut(d.id, "accepter")} className="rounded-xl bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-700 hover:bg-sky-100">Confirmer</button>
+                )}
+                {!d.est_terminee && peutConfirmerLivraison && d.statut === "ACCEPTEE" && (
+                  <button onClick={() => changerStatut(d.id, "cloturer")} className="rounded-xl bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">Confirmer la livraison</button>
+                )}
+                {!d.est_terminee && peutAnnuler && (
+                  (user?.role === "ADMIN" || d.statut === "EN_ATTENTE") && (
                     <button onClick={() => changerStatut(d.id, "annuler")} className="rounded-xl bg-rose-50 px-3 py-1.5 text-sm font-semibold text-rose-600 hover:bg-rose-100">Annuler</button>
-                  </>
+                  )
                 )}
               </div>
             </div>

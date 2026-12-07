@@ -4,11 +4,13 @@ import { X } from "lucide-react";
 import SelecteurPhotos from "../components/SelecteurPhotos.jsx";
 import { MAX_PHOTOS } from "../photos.js";
 import { api } from "../api.js";
+import { useAuth } from "../auth/context.js";
 import { TYPES } from "../anomaliesConfig.js";
 
 const input = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100";
 
 export default function AnomalieForm() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { id } = useParams();            // présent : on MODIFIE le signalement #id
   const [commerces, setCommerces] = useState([]);
@@ -89,8 +91,8 @@ export default function AnomalieForm() {
       </select>
 
       <label className="mt-5 block text-sm font-semibold">Commerce ciblé</label>
-      <select className={`${input} mt-1`} value={commerce} onChange={(e) => setCommerce(e.target.value)}>
-        <option value="">-- Aucun / inconnu --</option>
+      <select required={user?.role === "COMMERCANT"} className={`${input} mt-1`} value={commerce} onChange={(e) => setCommerce(e.target.value)}>
+        {user?.role !== "COMMERCANT" && <option value="">-- Aucun / inconnu --</option>}
         {commerces.map((c) => (
           <option key={c.id} value={c.id}>{c.nom_boutique} ({c.zone_nom})</option>
         ))}

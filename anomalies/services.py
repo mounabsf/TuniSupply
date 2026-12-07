@@ -105,9 +105,9 @@ def signalements_lies(signalement):
             .prefetch_related("alertes").distinct())
 
 
-def statistiques_signalements(jours=14):
+def statistiques_signalements(jours=14, queryset=None):
     """Chiffres du tableau de bord de la page Anomalies (tous les signalements)."""
-    qs = SignalementAnomalie.objects.all()
+    qs = queryset if queryset is not None else SignalementAnomalie.objects.all()
     aujourdhui = timezone.localdate()
     debut = aujourdhui - timedelta(days=jours - 1)
 
@@ -238,7 +238,7 @@ def force_du_lien(score):
     return "FORTE" if score >= 6 else "MOYENNE" if score >= 3 else "FAIBLE"
 
 
-def analyser_liens(signalement, limite=50):
+def analyser_liens(signalement, limite=50, queryset=None):
     """Anomalies liées à `signalement`, chacune avec un score, une force (FORTE / MOYENNE / FAIBLE) et ses motifs.
     Retourne une liste triée du lien le plus fort au plus faible : [(signalement, score, force, [motifs])]."""
     s = signalement
@@ -255,7 +255,8 @@ def analyser_liens(signalement, limite=50):
     if zone_id:
         critere |= Q(commerce__zone_id=zone_id)
 
-    candidats = (SignalementAnomalie.objects.exclude(pk=s.pk).filter(critere).distinct()
+    source = queryset if queryset is not None else SignalementAnomalie.objects.all()
+    candidats = (source.exclude(pk=s.pk).filter(critere).distinct()
                  .select_related("commerce__zone", "inspecteur__user").prefetch_related("alertes")
                  .annotate(nb_photos_ann=Count("photos", distinct=True),
                            nb_commentaires_ann=Count("commentaires", distinct=True))[:300])

@@ -11,7 +11,9 @@ class Stock(models.Model):
     produit = models.ForeignKey(
         Produit, on_delete=models.PROTECT, related_name="stocks"
     )
-    quantite = models.PositiveIntegerField(
+    quantite = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
         validators=[MinValueValidator(0)]
     )
     seuil_critique = models.PositiveIntegerField(
