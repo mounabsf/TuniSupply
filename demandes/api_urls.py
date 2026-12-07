@@ -9,6 +9,7 @@ router.register("commerces", api.CommerceViewSet, basename="api-commerce")
 
 urlpatterns = [
     path("regroupement/", api.regroupement),
+    path("affectation-stocks/", api.affectation_stocks),
     path("", include(router.urls)),
      path("avancees/", AvanceeMenuList.as_view()),
     path("avancees/<slug:slug>/", AvanceeDetail.as_view()),

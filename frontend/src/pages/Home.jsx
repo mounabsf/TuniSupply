@@ -17,6 +17,13 @@ const COULEUR_TYPE = {
   PRIX_ABUSIF: COULEURS.brique, STOCKAGE_EXCESSIF: COULEURS.dore,
   PRODUIT_PERIME: COULEURS.terracotta, AUTRE: COULEURS.sable,
 };
+const LIEN_DEMARRAGE = {
+  ADMIN: { to: "/demandes", label: "Gérer les demandes" },
+  COMMERCANT: { to: "/demandes", label: "Mes demandes" },
+  GROSSISTE: { to: "/demandes", label: "Traiter les demandes" },
+  LOGISTICIEN: { to: "/logistique", label: "Opérations logistiques" },
+  INSPECTEUR: { to: "/anomalies", label: "Consulter les signalements" },
+};
 
 // Cadre d'une carte-graphique : titre (+ icône du module) puis le graphique, rien d'autre.
 function Carte({ titre, module: m, className = "", children }) {
@@ -55,16 +62,43 @@ export default function Home() {
   const { user } = useAuth();
   const { d, erreur, charger } = useDashboard();
   const [produitsStock, setProduitsStock] = useState([]);
-   const [lots, setLots] = useState([]);
+  const [erreurStock, setErreurStock] = useState("");
+  useEffect(() => {
+    let active = true;
+    const chargerStock = user?.role === "ADMIN"
+      ? api.get("/stock/products/").then((produits) => produits.map((produit) => ({
+        name: produit.name,
+        quantity: Number(produit.quantity),
+        is_low_stock: produit.is_low_stock,
+      })))
+      : ["COMMERCANT", "INSPECTEUR"].includes(user?.role)
+        ? api.get("/stocks/").then((stocks) => stocks.map((stock) => ({
+          name: `${stock.commerce_nom} · ${stock.produit_nom}`,
+          quantity: Number(stock.quantite),
+          is_low_stock: stock.est_critique,
+        })))
+        : Promise.resolve([]);
+
+    chargerStock
+      .then((stocks) => {
+        if (!active) return;
+        setProduitsStock(stocks);
+        setErreurStock("");
+      })
+      .catch(() => {
+        if (active) setErreurStock("Impossible de charger les stocks.");
+      });
+    return () => { active = false; };
+  }, [user?.role]);
+  const [lots, setLots] = useState([]);
   const [operations, setOperations] = useState([]);
 
   // L'API peut renvoyer une liste directe ou { results: [...] } (pagination)
-  const liste = (r) => (Array.isArray(r) ? r : r?.results ?? []);
-
-    useEffect(() => {
-    api.get("/stock/products/").then(setProduitsStock).catch((e) => console.error("stock", e));
-    api.get("/ressources/lots/").then((r) => { console.log("lots", r); setLots(liste(r)); }).catch((e) => console.error("ressources", e));
-    api.get("/operations/").then((r) => { console.log("operations", r); setOperations(liste(r)); }).catch((e) => console.error("logistique", e));
+  useEffect(() => {
+    const liste = (r) => (Array.isArray(r) ? r : r?.results ?? []);
+    // un rôle sans accès reçoit 403 : le graphique concerné reste simplement vide
+    api.get("/ressources/lots/").then((r) => setLots(liste(r))).catch(() => {});
+    api.get("/operations/").then((r) => setOperations(liste(r))).catch(() => {});
   }, []);
   if (erreur && !d) {
     return (
@@ -83,6 +117,7 @@ export default function Home() {
   }
 
   const dates = d.demandes_par_jour.map((j) => j.date);
+  const lienDemarrage = LIEN_DEMARRAGE[user?.role];
 
   // Le graphique de chaque module : ceux de l'app (demandes, anomalies, comptes) ou celui qu'un module
   // enregistre lui-même (premier graphique de sa section) ; sinon un aperçu « en développement ».
@@ -112,7 +147,9 @@ export default function Home() {
       const top = [...produitsStock].sort((a, b) => b.quantity - a.quantity).slice(0, 5);
       return (
         <Carte key={m.key} titre={m.title} module={m}>
-          {top.length ? (
+          {erreurStock ? (
+            <p role="alert" className="py-8 text-center text-sm text-rose-600">{erreurStock}</p>
+          ) : top.length ? (
             <Barres items={top.map((p) => ({
               label: p.name,
               value: p.quantity,
@@ -194,16 +231,17 @@ export default function Home() {
           </h1>
 
           <p className="mt-4 text-emerald-50">
-            Demandes, stocks, anomalies, logistique et intelligence artificielle :
-            accédez à toutes les actions de la plateforme depuis cette page.
+            Accédez aux fonctionnalités de distribution correspondant à votre rôle.
           </p>
 
-          <Link
-            to="/demandes"
-            className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3 font-bold text-emerald-700 shadow-lg transition hover:-translate-y-0.5"
-          >
-            Commencer <ArrowRight size={18} />
-          </Link>
+          {lienDemarrage && (
+            <Link
+              to={lienDemarrage.to}
+              className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3 font-bold text-emerald-700 shadow-lg transition hover:-translate-y-0.5"
+            >
+              {lienDemarrage.label} <ArrowRight size={18} />
+            </Link>
+          )}
         </div>
       </section>
 

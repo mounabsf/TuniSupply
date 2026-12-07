@@ -1,11 +1,20 @@
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from django.contrib.auth import get_user_model
+
+from comptes.models import Profil, Role
+
 from .models import Product, StockMovement
 
 
 class InventoryApiTests(APITestCase):
     def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username='inventory-admin',
+            password='test-pass',
+        )
+        self.client.force_authenticate(self.admin)
         self.product = Product.objects.create(
             sku='UNI-001',
             name='Cahier A4',
@@ -15,9 +24,25 @@ class InventoryApiTests(APITestCase):
             minimum_stock=5,
         )
 
+    def test_internal_inventory_api_is_admin_only(self):
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.get('/api/stock/products/').status_code, status.HTTP_401_UNAUTHORIZED)
+
+        merchant = get_user_model().objects.create_user(username='inventory-merchant')
+        Profil.objects.update_or_create(
+            user=merchant,
+            defaults={"role": Role.COMMERCANT},
+        )
+        self.client.force_authenticate(merchant)
+        self.assertEqual(self.client.get('/api/stock/products/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get('/api/stock/dashboard/').status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get('/api/stock/products/').status_code, status.HTTP_200_OK)
+
     def test_create_product_records_initial_stock(self):
         response = self.client.post(
-            '/api/products/',
+            '/api/stock/products/',
             {
                 'sku': 'UNI-002',
                 'name': 'Stylo bleu',
@@ -38,7 +63,7 @@ class InventoryApiTests(APITestCase):
 
     def test_product_update_does_not_change_tracked_quantity(self):
         response = self.client.patch(
-            f'/api/products/{self.product.pk}/',
+            f'/api/stock/products/{self.product.pk}/',
             {'name': 'Cahier quadrille', 'quantity': 99},
             format='json',
         )
@@ -50,7 +75,7 @@ class InventoryApiTests(APITestCase):
 
     def test_stock_movements_update_quantity_and_prevent_negative_stock(self):
         response = self.client.post(
-            '/api/movements/',
+            '/api/stock/movements/',
             {
                 'product': self.product.pk,
                 'movement_type': 'out',
@@ -66,7 +91,7 @@ class InventoryApiTests(APITestCase):
         self.assertEqual(response.data['stock_after'], 5)
 
         response = self.client.post(
-            '/api/movements/',
+            '/api/stock/movements/',
             {
                 'product': self.product.pk,
                 'movement_type': 'out',
@@ -80,7 +105,7 @@ class InventoryApiTests(APITestCase):
 
     def test_adjustment_can_correct_stock_in_both_directions(self):
         response = self.client.post(
-            '/api/movements/',
+            '/api/stock/movements/',
             {
                 'product': self.product.pk,
                 'movement_type': 'adjustment',
@@ -95,7 +120,7 @@ class InventoryApiTests(APITestCase):
 
     def test_search_low_stock_and_dashboard_statistics(self):
         self.client.post(
-            '/api/movements/',
+            '/api/stock/movements/',
             {
                 'product': self.product.pk,
                 'movement_type': 'out',
@@ -104,12 +129,12 @@ class InventoryApiTests(APITestCase):
             format='json',
         )
 
-        products = self.client.get('/api/products/?search=cahier&stock_status=low')
+        products = self.client.get('/api/stock/products/?search=cahier&stock_status=low')
         self.assertEqual(products.status_code, status.HTTP_200_OK)
         self.assertEqual(len(products.data), 1)
         self.assertTrue(products.data[0]['is_low_stock'])
 
-        dashboard = self.client.get('/api/dashboard/')
+        dashboard = self.client.get('/api/stock/dashboard/')
         self.assertEqual(dashboard.status_code, status.HTTP_200_OK)
         self.assertEqual(dashboard.data['total_products'], 1)
         self.assertEqual(dashboard.data['total_units'], 4)
@@ -124,19 +149,19 @@ class InventoryApiTests(APITestCase):
             stock_before=0,
             stock_after=8,
         )
-        response = self.client.delete(f'/api/products/{self.product.pk}/')
+        response = self.client.delete(f'/api/stock/products/{self.product.pk}/')
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())
         self.product.refresh_from_db()
         self.assertFalse(self.product.is_active)
-        self.assertEqual(self.client.get('/api/products/').data, [])
+        self.assertEqual(self.client.get('/api/stock/products/').data, [])
         self.assertEqual(
-            len(self.client.get(f'/api/movements/?product={self.product.pk}').data), 1
+            len(self.client.get(f'/api/stock/movements/?product={self.product.pk}').data), 1
         )
 
         response = self.client.post(
-            '/api/movements/',
+            '/api/stock/movements/',
             {
                 'product': self.product.pk,
                 'movement_type': 'in',

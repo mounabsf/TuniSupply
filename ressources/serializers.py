@@ -1,7 +1,12 @@
+from decimal import Decimal
+
+from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Sum
+from django.utils import timezone
 from rest_framework import serializers
 
-from .analyse import normaliser
-from .models import CentreDistribution, RessourceSubventionnee, SeuilStock
+from logistique.models import OperationRessource, StatutOperation
+from .models import CentreDistribution, RessourceSubventionnee
 
 
 class CentreDistributionSerializer(serializers.ModelSerializer):
@@ -17,12 +22,25 @@ class RessourceSubventionneeSerializer(serializers.ModelSerializer):
     etat = serializers.CharField(read_only=True)
     etat_label = serializers.CharField(read_only=True)
     valeur_totale = serializers.DecimalField(max_digits=18, decimal_places=3, read_only=True)
+    quantite_disponible = serializers.SerializerMethodField()
+    fournisseur_nom = serializers.SerializerMethodField()
 
     class Meta:
         model = RessourceSubventionnee
         fields = ["id", "centre", "centre_nom", "id_lot", "type_ressource", "quantite_totale_lot",
                   "prix_achat_etat", "date_peremption", "conforme",
-                  "etat", "etat_label", "valeur_totale"]
+                  "etat", "etat_label", "valeur_totale", "quantite_disponible",
+                  "fournisseur_nom"]
+
+    def get_quantite_disponible(self, obj):
+        reservee = getattr(obj, "quantite_reservee", Decimal("0"))
+        return max(Decimal("0"), obj.quantite_totale_lot - reservee)
+
+    def get_fournisseur_nom(self, obj):
+        try:
+            return obj.livraison.fournisseur.nom
+        except ObjectDoesNotExist:
+            return ""
 
     def validate_id_lot(self, valeur):
         valeur = valeur.strip()
@@ -33,21 +51,29 @@ class RessourceSubventionneeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Ce numéro de lot existe déjà.")
         return valeur
 
-
-class SeuilStockSerializer(serializers.ModelSerializer):
-    # déclaré à la main pour avoir un message d'unicité clair en français
-    type_ressource = serializers.CharField(max_length=100)
-
-    class Meta:
-        model = SeuilStock
-        fields = ["id", "type_ressource", "seuil_critique"]
-
-    def validate_type_ressource(self, valeur):
-        valeur = " ".join(valeur.split())
-        if not valeur:
-            raise serializers.ValidationError("Le type de ressource est obligatoire.")
-        # « Farine » et « farine » sont le même type
-        for autre in SeuilStock.objects.exclude(pk=getattr(self.instance, "pk", None)):
-            if normaliser(autre.type_ressource) == normaliser(valeur):
-                raise serializers.ValidationError("Un seuil existe déjà pour ce type de ressource.")
-        return valeur
+    def validate(self, attrs):
+        if self.instance is None:
+            return attrs
+        reservations = OperationRessource.objects.filter(
+            ressource=self.instance,
+            consommee=False,
+            operation__statut_livraison__in=[
+                StatutOperation.PLANIFIEE,
+                StatutOperation.EN_COURS,
+            ],
+        )
+        quantite_reservee = reservations.aggregate(total=Sum("quantite"))["total"] or Decimal("0")
+        quantite = attrs.get("quantite_totale_lot", self.instance.quantite_totale_lot)
+        conforme = attrs.get("conforme", self.instance.conforme)
+        peremption = attrs.get("date_peremption", self.instance.date_peremption)
+        if quantite < quantite_reservee:
+            raise serializers.ValidationError({
+                "quantite_totale_lot": (
+                    f"Le stock ne peut pas être inférieur aux {quantite_reservee} unités réservées."
+                )
+            })
+        if quantite_reservee and (not conforme or peremption < timezone.localdate()):
+            raise serializers.ValidationError({
+                "conforme": "Un lot réservé ne peut pas devenir non conforme ou périmé."
+            })
+        return attrs
