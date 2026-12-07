@@ -1,8 +1,6 @@
 from django import forms
 from django.forms import inlineformset_factory
-from django.db.models import Q
-
-from .models import DemandeAllocation, LigneDemande, Produit
+from .models import DemandeAllocation, LigneDemande
 
 
 class DemandeForm(forms.ModelForm):
@@ -25,15 +23,6 @@ class LigneForm(forms.ModelForm):
             "produit": forms.Select(attrs={"class": "form-control"}),
             "quantite_demandee": forms.NumberInput(attrs={"class": "form-control", "min": "0.01"}),
         }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        produits_disponibles = Produit.objects.filter(indisponible_national=False)
-        if self.instance.pk and self.instance.produit_id:
-            produits_disponibles = Produit.objects.filter(
-                Q(indisponible_national=False) | Q(pk=self.instance.produit_id)
-            )
-        self.fields["produit"].queryset = produits_disponibles
 
 
 LigneFormSet = inlineformset_factory(

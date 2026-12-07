@@ -16,14 +16,7 @@ export default function StockForm() {
   const navigate = useNavigate();
   const [commerces, setCommerces] = useState([]);
   const [produits, setProduits] = useState([]);
-  const [form, setForm] = useState({
-    commerce: "",
-    produit: "",
-    quantite: "0",
-    seuil_critique: "0",
-    capacite_max: "",
-    duree_rotation_cible_jours: "30",
-  });
+  const [form, setForm] = useState({ commerce: "", produit: "", quantite: "0", seuil_critique: "0" });
   const [erreur, setErreur] = useState("");
   const [chargement, setChargement] = useState(true);
   const [envoi, setEnvoi] = useState(false);
@@ -48,15 +41,11 @@ export default function StockForm() {
           produit: String(stock.produit),
           quantite: String(stock.quantite),
           seuil_critique: String(stock.seuil_critique),
-          capacite_max: stock.capacite_max == null ? "" : String(stock.capacite_max),
-          duree_rotation_cible_jours: String(stock.duree_rotation_cible_jours),
         } : {
           commerce: searchParams.get("commerce") || (visibles.length === 1 ? String(visibles[0].id) : ""),
           produit: "",
           quantite: "0",
           seuil_critique: "0",
-          capacite_max: "",
-          duree_rotation_cible_jours: "30",
         });
       } catch (error) {
         if (active) setErreur(messageErreur(error));
@@ -81,8 +70,6 @@ export default function StockForm() {
       produit: Number(form.produit),
       quantite: Number(form.quantite),
       seuil_critique: Number(form.seuil_critique),
-      capacite_max: form.capacite_max ? Number(form.capacite_max) : null,
-      duree_rotation_cible_jours: Number(form.duree_rotation_cible_jours),
     };
     try {
       if (id) await api.put(`/stocks/${id}/`, data);
@@ -104,7 +91,7 @@ export default function StockForm() {
 
       <label className="mt-6 block text-sm font-semibold text-slate-700">
         Commerce
-        <select required disabled={Boolean(id)} name="commerce" value={form.commerce} onChange={modifier} className={input}>
+        <select required name="commerce" value={form.commerce} onChange={modifier} className={input}>
           <option value="">Choisir un commerce</option>
           {commerces.map((commerce) => (
             <option key={commerce.id} value={commerce.id}>{commerce.nom_boutique}</option>
@@ -114,13 +101,10 @@ export default function StockForm() {
 
       <label className="mt-5 block text-sm font-semibold text-slate-700">
         Produit
-        <select required disabled={Boolean(id)} name="produit" value={form.produit} onChange={modifier} className={input}>
+        <select required name="produit" value={form.produit} onChange={modifier} className={input}>
           <option value="">Choisir un produit</option>
           {produits.map((produit) => (
-            <option key={produit.id} value={produit.id}
-              disabled={produit.indisponible_national && String(produit.id) !== form.produit}>
-              {produit.nom}{produit.indisponible_national ? " — rupture nationale" : ""}
-            </option>
+            <option key={produit.id} value={produit.id}>{produit.nom}</option>
           ))}
         </select>
       </label>
@@ -137,22 +121,6 @@ export default function StockForm() {
             onChange={modifier} className={input} />
         </label>
       </div>
-
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
-        <label className="block text-sm font-semibold text-slate-700">
-          Capacité maximale (unités, facultative)
-          <input min="1" step="1" type="number" name="capacite_max" value={form.capacite_max}
-            onChange={modifier} className={input} />
-        </label>
-        <label className="block text-sm font-semibold text-slate-700">
-          Rotation cible (jours)
-          <input required min="1" step="1" type="number" name="duree_rotation_cible_jours"
-            value={form.duree_rotation_cible_jours} onChange={modifier} className={input} />
-        </label>
-      </div>
-      <p className="mt-2 text-xs text-slate-500">
-        La capacité recommandée sera calculée selon le rythme moyen des sorties et la durée de rotation cible.
-      </p>
 
       {erreur && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{erreur}</p>}
 

@@ -25,10 +25,6 @@ import OperationForm from "./pages/OperationForm.jsx";
 import RequireAuth from "./auth/RequireAuth.jsx";
 import Stocks from "./pages/Stocks.jsx";
 import StockForm from "./pages/StockForm.jsx";
-import InventaireStock from "./pages/InventaireStock.jsx";
-import AffectationStock from "./pages/AffectationStock.jsx";
-import Stock from "./pages/Stock.jsx";
-import StockHistorique from "./pages/StockHistorique.jsx";
 
 import Stock from "./pages/Stock.jsx";
 import StockHistorique from "./pages/StockHistorique.jsx";
@@ -50,21 +46,12 @@ export default function App() {
         <Route path="/statistiques" element={<Statistiques />} />
         <Route path="/profil" element={<Profil />} />
 
-        <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT", "INSPECTEUR", "GROSSISTE"]} />}>
+        <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT", "INSPECTEUR"]} />}>
           <Route path="/stocks" element={<Stocks />} />
         </Route>
         <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT"]} />}>
           <Route path="/stocks/nouveau" element={<StockForm />} />
           <Route path="/stocks/:id/modifier" element={<StockForm />} />
-          <Route path="/stocks/inventaire" element={<InventaireStock />} />
-        </Route>
-        <Route element={<RequireAuth roles={["ADMIN", "GROSSISTE"]} />}>
-          <Route path="/stocks/affectations" element={<AffectationStock />} />
-          <Route path="/stock/nouveau" element={<Stock />} />
-        </Route>
-        <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT", "INSPECTEUR", "GROSSISTE"]} />}>
-          <Route path="/stock" element={<Stock />} />
-          <Route path="/stock/historique" element={<StockHistorique />} />
         </Route>
 
         {/* ===== Module Gestion des comptes : administrateurs seulement ===== */}

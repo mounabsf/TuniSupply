@@ -10,8 +10,6 @@ from .models import Product, StockMovement
 
 class InventoryApiTests(APITestCase):
     def setUp(self):
-        user = self.create_user('inventory-admin', Role.ADMIN)
-        self.client.force_authenticate(user=user)
         self.admin = get_user_model().objects.create_superuser(
             username='inventory-admin',
             password='test-pass',
@@ -26,12 +24,6 @@ class InventoryApiTests(APITestCase):
             minimum_stock=5,
         )
 
-    def create_user(self, username, role):
-        user = get_user_model().objects.create_user(username=username, password='test-pass')
-        profile, _ = Profil.objects.get_or_create(user=user)
-        profile.role = role
-        profile.save(update_fields=['role'])
-        return get_user_model().objects.get(pk=user.pk)
     def test_internal_inventory_api_is_admin_only(self):
         self.client.force_authenticate(user=None)
         self.assertEqual(self.client.get('/api/stock/products/').status_code, status.HTTP_401_UNAUTHORIZED)
@@ -177,32 +169,4 @@ class InventoryApiTests(APITestCase):
             },
             format='json',
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_inventory_is_read_only_for_merchants_and_requires_authentication(self):
-        self.client.force_authenticate(user=None)
-        response = self.client.get('/api/stock/products/')
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-
-        merchant = self.create_user('inventory-merchant', Role.COMMERCANT)
-        self.client.force_authenticate(user=merchant)
-        response = self.client.get('/api/stock/products/')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        response = self.client.post(
-            '/api/stock/products/',
-            {'sku': 'DENIED-01', 'name': 'Produit interdit'},
-            format='json',
-        )
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-
-    def test_wholesaler_can_manage_inventory(self):
-        wholesaler = self.create_user('inventory-wholesaler', Role.GROSSISTE)
-        self.client.force_authenticate(user=wholesaler)
-        response = self.client.post(
-            '/api/stock/products/',
-            {'sku': 'GROSS-01', 'name': 'Produit grossiste', 'initial_quantity': 3},
-            format='json',
-        )
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Product.objects.get(sku='GROSS-01').quantity, 3)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
