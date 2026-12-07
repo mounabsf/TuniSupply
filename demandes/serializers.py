@@ -1,6 +1,6 @@
 from django.db import transaction
 from rest_framework import serializers
-from .models import Commerce, DemandeAllocation, LigneDemande, Produit
+from .models import Avancee, Commerce, DemandeAllocation, LigneDemande, Produit
 from .services import calculer_score
 
 
@@ -63,3 +63,22 @@ class DemandeSerializer(serializers.ModelSerializer):
                 instance.lignes.all().delete()
                 self._save_lignes(instance, lignes)
         return instance
+
+class AvanceeMenuSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Avancee
+        fields = ["id", "slug", "nom_menu", "icone", "statut"]
+
+
+class AvanceeDetailSerializer(serializers.ModelSerializer):
+    etapes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Avancee
+        fields = [
+            "id", "slug", "nom_menu", "titre", "icone", "objectif",
+            "description", "composant", "statut", "etapes",
+        ]
+
+    def get_etapes(self, obj):
+        return [e.texte for e in obj.etapes.all()]

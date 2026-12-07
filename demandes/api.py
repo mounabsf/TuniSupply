@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, F, Sum
 from django.utils import timezone
-from rest_framework import viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError as DRFValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -22,7 +22,7 @@ from stocks.models import Stock
 
 from .models import Commerce, DemandeAllocation, LigneDemande, Produit, StatutDemande
 from .serializers import CommerceSerializer, DemandeSerializer, ProduitSerializer
-from .services import calculer_affectation
+from .services import calculer_affectation, regrouper_demandes_geographiquement
 
 
 class DemandeViewSet(viewsets.ModelViewSet):
@@ -88,10 +88,10 @@ class DemandeViewSet(viewsets.ModelViewSet):
         return Response(resultat)
 
     def perform_create(self, serializer):
-        if role_de(self.request.user) != Role.COMMERCANT:
+        if role_de(self.request.user) not in (Role.COMMERCANT, Role.ADMIN):
             raise PermissionDenied("Seul un commerçant peut créer une demande.")
         commerce = serializer.validated_data["commerce"]
-        if commerce.commercant_id != self.request.user.pk:
+        if role_de(self.request.user) == Role.COMMERCANT and commerce.commercant_id != self.request.user.pk:
             raise PermissionDenied("Vous ne pouvez créer une demande que pour votre commerce.")
         serializer.save(commercant=self.request.user)
 
@@ -298,10 +298,13 @@ def affectation_stocks(request):
 def regroupement(request):
     if role_de(request.user) not in (Role.ADMIN, Role.GROSSISTE):
         raise PermissionDenied("Le regroupement des demandes est réservé aux grossistes et administrateurs.")
-    qs = (LigneDemande.objects.filter(demande__statut=StatutDemande.EN_ATTENTE)
-          .values(zone=F("demande__commerce__zone__nom"),
-                  gouvernorat=F("demande__commerce__zone__gouvernorat"),
-                  produit_nom=F("produit__nom"))
-          .annotate(total=Sum("quantite_demandee"), nb=Count("demande", distinct=True))
-          .order_by("zone", "produit_nom"))
-    return Response(list(qs))
+    try:
+        rayon_km = float(request.query_params.get("rayon_km", 2))
+        min_commerces = int(request.query_params.get("min_commerces", 3))
+        resultat = regrouper_demandes_geographiquement(
+            rayon_km=rayon_km,
+            min_commerces=min_commerces,
+        )
+    except (TypeError, ValueError) as exc:
+        raise DRFValidationError(str(exc)) from exc
+    return Response(resultat)

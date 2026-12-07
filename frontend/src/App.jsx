@@ -26,6 +26,7 @@ import OperationForm from "./pages/OperationForm.jsx";
 import RequireAuth from "./auth/RequireAuth.jsx";
 import Stocks from "./pages/Stocks.jsx";
 import StockForm from "./pages/StockForm.jsx";
+import AvanceeDetail from "./pages/AvanceeDetail.jsx";
 
 import Stock from "./pages/Stock.jsx";
 import StockHistorique from "./pages/StockHistorique.jsx";
@@ -66,7 +67,7 @@ export default function App() {
         <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT", "GROSSISTE"]} />}>
           <Route path="/demandes" element={<Demandes />} />
         </Route>
-        <Route element={<RequireAuth roles={["COMMERCANT"]} />}>
+        <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT"]} />}>
           <Route path="/demandes/nouvelle" element={<DemandeForm />} />
         </Route>
         <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT"]} />}>
@@ -74,6 +75,7 @@ export default function App() {
         </Route>
         <Route element={<RequireAuth roles={["ADMIN", "GROSSISTE"]} />}>
           <Route path="/regroupement" element={<Regroupement />} />
+        <Route path="/demandes/avancees/:slug" element={<AvanceeDetail />} />
           <Route path="/affectation-stock" element={<AffectationStock />} />
         </Route>
 

@@ -1,8 +1,7 @@
 import { useEffect } from "react";
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-
-export const COULEURS = ["#16a34a", "#2563eb", "#dc2626", "#9333ea", "#ea580c", "#0891b2", "#ca8a04"];
+import { COULEURS } from "./mapConstants.js";
 
 /* Ajuste automatiquement le zoom pour voir tous les commerces */
 function Ajuster({ points }) {
