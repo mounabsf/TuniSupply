@@ -21,7 +21,7 @@ from logistique.models import (
 from stocks.models import Stock
 
 from .models import Commerce, DemandeAllocation, LigneDemande, Produit, StatutDemande
-from .serializers import CommerceSerializer, DemandeSerializer, ProduitSerializer
+from .serializers import CommercePositionSerializer, CommerceSerializer, DemandeSerializer, ProduitSerializer
 from .services import calculer_affectation, regrouper_demandes_geographiquement
 
 
@@ -88,12 +88,13 @@ class DemandeViewSet(viewsets.ModelViewSet):
         return Response(resultat)
 
     def perform_create(self, serializer):
-        if role_de(self.request.user) not in (Role.COMMERCANT, Role.ADMIN):
+        role = role_de(self.request.user)
+        if role not in (Role.COMMERCANT, Role.ADMIN):
             raise PermissionDenied("Seul un commerçant peut créer une demande.")
         commerce = serializer.validated_data["commerce"]
-        if role_de(self.request.user) == Role.COMMERCANT and commerce.commercant_id != self.request.user.pk:
+        if role == Role.COMMERCANT and commerce.commercant_id != self.request.user.pk:
             raise PermissionDenied("Vous ne pouvez créer une demande que pour votre commerce.")
-        serializer.save(commercant=self.request.user)
+        serializer.save(commercant=self.request.user if role == Role.COMMERCANT else commerce.commercant)
 
     def perform_update(self, serializer):
         role = role_de(self.request.user)
@@ -243,6 +244,18 @@ class CommerceViewSet(viewsets.ReadOnlyModelViewSet):
             return self.queryset
         return self.queryset.none()
 
+    @action(detail=True, methods=["patch"])
+    def position(self, request, pk=None):
+        """Enregistre la position GPS du commerce (utilisée par le regroupement).
+
+        get_object() passe par get_queryset() : un commerçant ne peut
+        modifier que ses propres commerces."""
+        commerce = self.get_object()
+        serializer = CommercePositionSerializer(commerce, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(self.get_serializer(commerce).data)
+
 
 @api_view(["GET", "POST"])
 @authentication_classes([SessionAuthentication401])
@@ -291,7 +304,6 @@ def affectation_stocks(request):
         resultat["appliquee"] = False
     return Response(resultat)
 
-
 @api_view(["GET"])
 @authentication_classes([SessionAuthentication401])
 @permission_classes([IsAuthenticated])
@@ -299,12 +311,11 @@ def regroupement(request):
     if role_de(request.user) not in (Role.ADMIN, Role.GROSSISTE):
         raise PermissionDenied("Le regroupement des demandes est réservé aux grossistes et administrateurs.")
     try:
-        rayon_km = float(request.query_params.get("rayon_km", 2))
-        min_commerces = int(request.query_params.get("min_commerces", 3))
-        resultat = regrouper_demandes_geographiquement(
-            rayon_km=rayon_km,
-            min_commerces=min_commerces,
-        )
-    except (TypeError, ValueError) as exc:
-        raise DRFValidationError(str(exc)) from exc
-    return Response(resultat)
+        rayon = float(request.query_params.get("rayon_km", 2))
+        minimum = int(request.query_params.get("min_commerces", 3))
+        return Response(regrouper_demandes_geographiquement(rayon_km=rayon, min_commerces=minimum))
+    except (ValueError, TypeError) as erreur:
+        message = str(erreur)
+        if "could not convert" in message or "invalid literal" in message:
+            message = "Paramètres invalides : rayon_km et min_commerces doivent être des nombres."
+        return Response({"erreur": message}, status=status.HTTP_400_BAD_REQUEST)

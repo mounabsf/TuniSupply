@@ -2,8 +2,6 @@ from django.db import transaction
 from rest_framework import serializers
 from .models import Avancee, Commerce, DemandeAllocation, LigneDemande, Produit
 from .services import calculer_score
-
-
 class ProduitSerializer(serializers.ModelSerializer):
     class Meta:
         model = Produit
@@ -11,12 +9,47 @@ class ProduitSerializer(serializers.ModelSerializer):
 
 
 class CommerceSerializer(serializers.ModelSerializer):
-    zone_nom = serializers.CharField(source="zone.nom", read_only=True)
+    zone_nom = serializers.CharField(
+        source="zone.nom",
+        read_only=True
+    )
+
     commercant_id = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Commerce
-        fields = ["id", "nom_boutique", "zone_nom", "commercant_id"]
+        fields = [
+            "id",
+            "nom_boutique",
+            "zone",
+            "zone_nom",
+            "commercant_id",
+            "adresse",
+            "latitude",
+            "longitude",
+        ]
+
+class CommercePositionSerializer(serializers.ModelSerializer):
+    """Mise à jour de la position GPS d'un commerce (les deux champs sont obligatoires)."""
+
+    latitude = serializers.DecimalField(max_digits=9, decimal_places=6,
+                                        min_value=-90, max_value=90, coerce_to_string=False)
+    longitude = serializers.DecimalField(max_digits=9, decimal_places=6,
+                                         min_value=-180, max_value=180, coerce_to_string=False)
+
+    class Meta:
+        model = Commerce
+        fields = ["latitude", "longitude"]
+
+    def to_internal_value(self, data):
+        # Le navigateur envoie souvent plus de 6 décimales : on arrondit.
+        data = dict(data)
+        for champ in ("latitude", "longitude"):
+            try:
+                data[champ] = round(float(data[champ]), 6)
+            except (KeyError, TypeError, ValueError):
+                pass
+        return super().to_internal_value(data)
 
 
 class LigneSerializer(serializers.ModelSerializer):
@@ -64,6 +97,7 @@ class DemandeSerializer(serializers.ModelSerializer):
                 self._save_lignes(instance, lignes)
         return instance
 
+
 class AvanceeMenuSerializer(serializers.ModelSerializer):
     class Meta:
         model = Avancee
@@ -75,10 +109,8 @@ class AvanceeDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Avancee
-        fields = [
-            "id", "slug", "nom_menu", "titre", "icone", "objectif",
-            "description", "composant", "statut", "etapes",
-        ]
+        fields = ["id", "slug", "nom_menu", "titre", "icone", "objectif",
+                  "description", "composant", "statut", "etapes"]
 
     def get_etapes(self, obj):
         return [e.texte for e in obj.etapes.all()]

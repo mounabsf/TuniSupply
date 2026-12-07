@@ -12,9 +12,9 @@ from .forms import DemandeForm, LigneFormSet
 from .models import Avancee, DemandeAllocation, LigneDemande, StatutDemande
 from .services import calculer_score
 from rest_framework import generics
-from rest_framework.permissions import IsAuthenticated
-from comptes.models import Role, role_de
 from .serializers import AvanceeMenuSerializer, AvanceeDetailSerializer
+from comptes.models import Role, role_de
+from rest_framework.permissions import IsAuthenticated
 
 class AvanceeMenuList(generics.ListAPIView):
     """Liste pour le menu de gauche : uniquement les avancées visibles."""
