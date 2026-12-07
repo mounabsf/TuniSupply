@@ -481,6 +481,61 @@ class DemandeApiSecurityAndDeliveryTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertFalse(operation.demandes.exists())
 
+    def test_stock_affectation_is_prioritized_and_applied_proportionally(self):
+        self.ressource.quantite_totale_lot = Decimal("6.00")
+        self.ressource.save(update_fields=["quantite_totale_lot"])
+
+        prioritaire = DemandeAllocation.objects.create(
+            commercant=self.merchant,
+            commerce=self.commerce,
+            score_legitime=Decimal("90.00"),
+        )
+        LigneDemande.objects.create(
+            demande=prioritaire,
+            produit=self.product,
+            quantite_demandee=Decimal("4.00"),
+        )
+        autre = DemandeAllocation.objects.create(
+            commercant=self.other_merchant,
+            commerce=self.other_commerce,
+            score_legitime=Decimal("50.00"),
+        )
+        LigneDemande.objects.create(
+            demande=autre,
+            produit=self.product,
+            quantite_demandee=Decimal("8.00"),
+        )
+
+        self.client.force_authenticate(self.wholesaler)
+        preview = self.client.get("/api/affectation-stocks/")
+        self.assertEqual(preview.status_code, 200)
+        by_request = {
+            item["demande_id"]: item for item in preview.data["affectations"]
+        }
+        self.assertEqual(
+            Decimal(by_request[prioritaire.pk]["lignes"][0]["quantite_accordee"]),
+            Decimal("2.00"),
+        )
+        self.assertEqual(
+            Decimal(by_request[autre.pk]["lignes"][0]["quantite_accordee"]),
+            Decimal("4.00"),
+        )
+
+        applied = self.client.post("/api/affectation-stocks/", {}, format="json")
+        self.assertEqual(applied.status_code, 200)
+        prioritaire.refresh_from_db()
+        autre.refresh_from_db()
+        self.assertEqual(prioritaire.statut, StatutDemande.ACCEPTEE)
+        self.assertEqual(autre.statut, StatutDemande.ACCEPTEE)
+        self.assertEqual(
+            prioritaire.lignes.get().quantite_accordee,
+            Decimal("2.00"),
+        )
+        self.assertEqual(
+            autre.lignes.get().quantite_accordee,
+            Decimal("4.00"),
+        )
+
     def test_accepted_requests_fill_one_operation_before_another_is_created(self):
         requests = []
         for index in range(3):

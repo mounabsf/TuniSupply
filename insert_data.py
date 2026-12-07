@@ -98,7 +98,12 @@ def get_or_create_operation(lookup, data):
         operation_id = normalise_operation_id(row[0])
         return operation_id, False
     operation_id = uuid.uuid4().hex
-    insert(table, {**lookup, **data, "id_operation": operation_id})
+    insert(table, {
+        **lookup,
+        **data,
+        "lot_auto_genere": data.get("lot_auto_genere", 0),
+        "id_operation": operation_id,
+    })
     return operation_id, True
 
 
@@ -274,7 +279,15 @@ try:
     P = {}
     for nom, prix, plafond in produits_data:
         P[nom], _ = get_or_create(T["produit"], {"nom": nom},
-                                  {"prix_unitaire_legal": prix, "plafond_ministere": plafond})
+                                  {
+                                      "prix_unitaire_legal": prix,
+                                      "plafond_ministere": plafond,
+                                      "indisponible_national": 0,
+                                      "motif_rupture": "",
+                                      "seuil_alerte": 0,
+                                      "categorie": "",
+                                      "description": "",
+                                  })
     print(f"Produits : {len(P)}")
 
     # =================================================================

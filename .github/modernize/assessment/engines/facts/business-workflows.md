@@ -14,7 +14,7 @@ TuniSupply coordinates the allocation of subsidized goods to neighborhood shops,
 | Fournisseur and Livraison | Supplier Management | A supplier and its delivery history, including timeliness and conformity. | A received delivery can link the supplier to a resource lot at a distribution center. |
 | CentreDistribution and RessourceSubventionnee | Distribution Resources | A distribution center and its available subsidized product lots. | A lot belongs to a center, can be linked to a supplier delivery, and can be reserved by operations. |
 | OperationLogistique and OperationRessource | Logistics | A delivery operation and the quantities reserved from each resource lot. | An operation serves zones and shop requests; its allocations reserve and later consume center stock. |
-| Stock | Shop Stock | The on-hand quantity of a product at a specific shop. | Belongs to a shop and product; confirmed request deliveries increase it. |
+| Stock and VenteStock | Shop Stock | The on-hand quantity of a product at a specific shop and its recorded sales. | A stock belongs to a shop and product; confirmed request deliveries increase it, while recorded sales decrease it and retain a timestamped quantity. |
 | SignalementAnomalie, PhotoSignalement, CommentaireSignalement, and HistoriqueStatut | Inspection and Oversight | An inspection report, its evidence, discussion, and status history. | A report may target a shop and thereby inherit its zone; reports can be grouped into an alert. |
 | Alerte | Inspection and Oversight | A zone-level summary of related reports and their urgency. | Groups reports from a zone and is recalculated when reports are added or changed. |
 | Product and StockMovement | Internal Inventory | A separate product catalogue with quantities and an audit trail of stock movements. | Movements change the product's quantity and retain before/after balances. This is distinct from shop stock and distribution-center lots. |
@@ -30,7 +30,7 @@ The application is a modular Django application, not a set of independently depl
 | `fournisseurs` | Supplier Management | Suppliers and delivery history | Creates a linked resource lot in `ressources` when a receipt is recorded. |
 | `ressources` | Distribution Resources | Distribution centers and resource lots | Reads supplier provenance and active logistics reservations. |
 | `logistique` | Delivery Planning and Execution | Logistics operations and per-lot allocations | Reads accepted requests, zones, logisticians, centers, and resource availability. |
-| `stocks` | Shop Stock | Shop/product stock balances | Uses shops and products from `demandes`; receives quantities when a merchant confirms delivery. |
+| `stocks` | Shop Stock | Shop/product balances and sales history | Uses shops and products from `demandes`; receives quantities when a merchant confirms delivery and records sales against a shop's balance. |
 | `inventory` | Internal Inventory | Product catalogue and stock movements | Maintains its own product quantities; it is not the shop-stock or center-resource ledger. |
 | `anomalies` | Inspection and Oversight | Reports, photos, comments, status history, and alerts | Uses shops and zones from `demandes`; the dashboard reads report and alert summaries. |
 | `dashboard` | Operational Overview | No separate business aggregate | Combines request, shop, report, and alert data; merchants receive a personal view. |
@@ -48,7 +48,7 @@ The application is a modular Django application, not a set of independently depl
 ### Workflow 2: Shop Demand Through Delivery
 
 1. A merchant submits a request for a shop they own, including product lines and requested quantities. A pending request can be edited while it remains pending.
-2. A wholesaler or administrator accepts the request. The current acceptance action approves the full requested quantity and records the accepting wholesaler when applicable.
+2. A wholesaler or administrator can accept a request directly; this action approves the full requested quantities. When pending needs must share limited resources, they can first preview `GET /api/affectation-stocks/` and apply the proposal with `POST /api/affectation-stocks/`. The proposal uses conforming, unexpired resource lots after active operation reservations, allocates scarce quantities proportionally per product, and gives cent-level remainders to higher-legitimacy and older requests. Applying it accepts requests with a positive allocation and records their approved quantities. The proposal does not itself reserve specific lots.
 3. After acceptance, the system immediately creates or fills a planned operation with accepted, unassigned requests from the same zone. It can contain fewer than three requests while waiting for more accepted requests.
 4. The operation page shows its linked requests and progress toward the three-request minimum. The operation cannot start until at least three requests are linked. The batch planner does not choose a logistician, center, route, or resource lots; logistics staff prepare those details in the operation form. Accepted requests can also be selected for a manually planned operation.
 5. To start, the operation must have at least three linked requests, a logistician, and a departure center. Its selected lots must belong to that center, be usable, have enough unreserved quantity, and cover the requested product quantities. A request cannot be assigned to another active or completed operation.
@@ -70,7 +70,7 @@ The receipt workflow starts at `POST /api/fournisseurs/{id}/livraisons/`.
 
 ### Workflow 4: Stock Monitoring
 
-- **Shop stock:** Merchants manage stock for their own shops; inspectors can inspect it read-only and administrators can manage it. A delivered request increases the corresponding shop/product balance. A stock entry is considered critical when its quantity is at or below its configured threshold.
+- **Shop stock:** Merchants manage stock for their own shops; inspectors can inspect it read-only and administrators can manage it. A delivered request increases the corresponding shop/product balance. Merchants and administrators can record a sale through `POST /api/stocks/{id}/vente/`; the sale history entry and balance decrease are saved together, and a sale cannot exceed the available balance. The stock API calculates mean daily sales over the trailing 30 days and estimates days to depletion as current quantity divided by that mean. If no sales were recorded during that period, the coverage estimate is unavailable. A stock entry is considered critical when its quantity is at or below its configured threshold.
 - **Internal inventory:** Users can maintain a separate product catalogue, set a minimum stock level, and record incoming, outgoing, or adjustment movements. Outgoing movements cannot reduce the balance below zero; archived products cannot receive new movements.
 - These are separate ledgers: internal inventory movements do not create distribution-center lots or shop-stock entries.
 
@@ -85,6 +85,8 @@ The receipt workflow starts at `POST /api/fournisseurs/{id}/livraisons/`.
 
 - **Supplier to logistics:** `Fournisseur` → `Livraison` → `RessourceSubventionnee` → `OperationRessource` → `OperationLogistique`. Supplier identity is shown through the linked delivery; the operation itself does not store a supplier or shop-name field.
 - **Demand to shop stock:** `DemandeAllocation` → accepted `LigneDemande` quantities → merchant receipt confirmation → `Stock` for the relevant `Commerce` and `Produit`.
+- **Shop sales and coverage:** `VenteStock` → decrement the related `Stock` balance → the stock API aggregates sales from the trailing 30 days to return average daily sales and estimated days of coverage.
+- **Resource availability to demand allocation:** Usable, unexpired `RessourceSubventionnee` quantities minus active `OperationRessource` reservations → per-product fair allocation across pending requests → approved `LigneDemande` quantities. Applying an allocation accepts requests but does not reserve lots; logistics must still assign resources to an operation.
 - **Demand to logistics:** Accepted requests are grouped by `ZoneGeographique` and attached to an operation. The operation response resolves each request back to its shop for display.
 - **Inspection to alerts and dashboard:** A report's shop determines its zone; reports are grouped into `Alerte` records. The dashboard reads request, shop, report, and alert data and scopes the merchant's view.
 - **Integration style:** These flows are synchronous operations within one Django application and shared database. No message broker, remote-service fallback, or circuit-breaker behavior is present. Validation or persistence failures are returned to the calling workflow rather than handled by a remote fallback.
@@ -118,8 +120,20 @@ sequenceDiagram
     Shop->>UI: Request products for an owned shop
     UI->>DemandAPI: Submit product lines
     DemandAPI-->>UI: Request is pending
-    Wholesaler->>UI: Accept the request
-    UI->>DemandAPI: Record acceptance and approved quantities
+    alt Full-quantity approval
+        Wholesaler->>UI: Accept the request
+        UI->>DemandAPI: Approve the full requested quantities
+    else Fair allocation of limited resources
+        Wholesaler->>UI: Preview and apply stock allocation
+        UI->>DemandAPI: Request allocation for pending needs
+        DemandAPI->>ResourceStock: Calculate usable unreserved quantities
+        ResourceStock-->>DemandAPI: Return available quantities by product
+        DemandAPI->>DemandAPI: Allocate proportionally and rank rounding remainders
+        DemandAPI-->>UI: Show approved quantities and shortages
+        Wholesaler->>UI: Confirm the proposed allocation
+        UI->>DemandAPI: Apply approved quantities to requests
+    end
+    DemandAPI-->>UI: Return accepted request and approved quantities
     DemandAPI->>Planner: Evaluate accepted unassigned requests by zone
     Planner->>Operation: Add request to an incomplete zone batch or create one
     alt At least three requests linked
@@ -154,6 +168,14 @@ sequenceDiagram
         ResourceStock-->>Operation: Reservation rejected
         Operation-->>Dispatcher: Correct the lot selection or quantities
     end
+
+    opt A shop records a sale
+        Shop->>UI: Enter product and sold quantity
+        UI->>ShopStock: Submit sale for the shop stock entry
+        ShopStock->>ShopStock: Save sale and reduce balance atomically
+        ShopStock-->>UI: Return updated balance and 30-day coverage
+        UI-->>Shop: Show estimated days before depletion
+    end
 ```
 
 ## Business Rules & Decision Logic
@@ -161,13 +183,13 @@ sequenceDiagram
 ### Validation and Decisions
 
 - A merchant can create a request only for a shop they own. Requests can be edited only while pending.
-- Wholesaler/admin acceptance sets approved quantities to the full requested quantities. The request model includes a refused status, but the current request status action does not expose a refusal action.
+- Direct wholesaler/admin acceptance sets approved quantities to the full requested quantities. The stock-allocation endpoint instead prorates insufficient per-product supply across pending requests; score and request age prioritize residual rounding units. Applying the allocation accepts requests with positive approved quantities. The preview is not a stock reservation: logistics still has to assign usable resource lots to an operation. The request model includes a refused status, but the current request status action does not expose a refusal action.
 - Batching immediately creates or fills a planned operation with unassigned accepted requests from the same zone. An operation cannot start with fewer than three linked requests. The batch planner is also available through a management command.
 - Operations can only reserve lots from their selected departure center. Lots must be conforming, unexpired, and available after existing reservations. Allocated quantities must cover each linked product quantity; matching currently uses the product name and resource-type text.
 - Planned operations can be edited or canceled. Starting requires at least three linked requests, a logistician, center, complete lot allocations, valid stock, and enough quantity for all linked requests.
 - A merchant can confirm only an accepted request for their shop, and only while its linked operation is running. Confirmations are processed once; after all linked requests are delivered, the operation consumes its allocated lot quantities and becomes complete.
 - Supplier punctuality is `actual receipt date <= expected date`; the reliability score counts deliveries that are both punctual and conforming. Suspended, inactive, or archived suppliers cannot register new receipts.
-- Shop stock and internal inventory are separate. Shop stock is updated by merchant receipt confirmation; internal inventory changes through its own movement workflow.
+- Shop stock and internal inventory are separate. Shop stock increases on merchant receipt confirmation and decreases when a sale is recorded; its average sales rate uses the last 30 days of `VenteStock` records. Internal inventory changes through its own movement workflow.
 - Alert urgency is based on reports grouped in a zone: one is low, two medium, three or four high, and five or more critical. A report about expired products raises urgency to at least high.
 
 ### State and Transaction Boundaries
