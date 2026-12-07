@@ -6,6 +6,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from comptes.authentication import SessionAuthentication401
+from .models import Product, StockMovement
+from .permissions import InventoryPermission
 from comptes.permissions import IsAdminRole
 
 from .models import Product, StockMovement
@@ -14,6 +16,9 @@ from .serializers import ProductSerializer, StockMovementSerializer
 
 class ProductViewSet(viewsets.ModelViewSet):
     serializer_class = ProductSerializer
+    queryset = Product.objects.all()
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [InventoryPermission]
     authentication_classes = [SessionAuthentication401]
     permission_classes = [IsAdminRole]
     queryset = Product.objects.all()
@@ -54,6 +59,9 @@ class StockMovementViewSet(
     viewsets.GenericViewSet,
 ):
     serializer_class = StockMovementSerializer
+    queryset = StockMovement.objects.select_related('product').all()
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [InventoryPermission]
     authentication_classes = [SessionAuthentication401]
     permission_classes = [IsAdminRole]
     queryset = StockMovement.objects.select_related('product').all()
@@ -68,6 +76,7 @@ class StockMovementViewSet(
 
 class DashboardView(APIView):
     authentication_classes = [SessionAuthentication401]
+    permission_classes = [InventoryPermission]
     permission_classes = [IsAdminRole]
 
     def get(self, request):

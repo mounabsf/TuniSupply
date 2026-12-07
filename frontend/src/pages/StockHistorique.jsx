@@ -12,6 +12,40 @@ const TYPES = {
 };
 
 export default function StockHistorique() {
+  const [produits, setProduits] = useState([]);
+  const [produit, setProduit] = useState("all");
+  const [erreurProduits, setErreurProduits] = useState("");
+  const [resultat, setResultat] = useState({
+    produit: "all",
+    mouvements: [],
+    erreur: "",
+    chargement: true,
+  });
+  const chargement = resultat.produit !== produit || resultat.chargement;
+  const erreur = resultat.produit === produit ? resultat.erreur : "";
+  const mouvementsAffiches = resultat.produit === produit ? resultat.mouvements : [];
+
+  useEffect(() => {
+    api.get("/stock/products/")
+      .then(setProduits)
+      .catch(() => setErreurProduits("Impossible de charger la liste des produits."));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.get(`/stock/movements/${produit === "all" ? "" : `?product=${produit}`}`)
+      .then((data) => {
+        if (active) setResultat({ produit, mouvements: data, erreur: "", chargement: false });
+      })
+      .catch(() => {
+        if (active) setResultat({
+          produit,
+          mouvements: [],
+          erreur: "Impossible de charger l'historique.",
+          chargement: false,
+        });
+      });
+    return () => { active = false; };
   const [mouvements, setMouvements] = useState([]);
   const [produits, setProduits] = useState([]);
   const [produit, setProduit] = useState("all");
@@ -42,6 +76,15 @@ export default function StockHistorique() {
         </select>
       </div>
 
+      {(erreur || erreurProduits) && (
+        <p className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-600">{erreur || erreurProduits}</p>
+      )}
+
+      <div className="mt-6 space-y-4">
+        {!chargement && mouvementsAffiches.length === 0 && (
+          <p className="rounded-3xl bg-white p-10 text-center text-slate-400 shadow">Aucun mouvement pour le moment.</p>
+        )}
+        {mouvementsAffiches.map((m) => {
       {erreur && <p className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-600">{erreur}</p>}
 
       <div className="mt-6 space-y-4">

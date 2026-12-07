@@ -21,6 +21,7 @@ from logistique.models import (
 from stocks.models import Stock
 
 from .models import Commerce, DemandeAllocation, LigneDemande, Produit, StatutDemande
+from .permissions import AdminOrReadOnly
 from .serializers import CommerceSerializer, DemandeSerializer, ProduitSerializer
 
 
@@ -171,10 +172,23 @@ class DemandeViewSet(viewsets.ModelViewSet):
         return Response(donnees)
 
 
-class ProduitViewSet(viewsets.ReadOnlyModelViewSet):
+class ProduitViewSet(viewsets.ModelViewSet):
     queryset = Produit.objects.all()
     serializer_class = ProduitSerializer
     authentication_classes = [SessionAuthentication401]
+    permission_classes = [AdminOrReadOnly]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        inclure_inactifs = (
+            self.request.query_params.get("inclure_inactifs") == "true"
+            and role_de(self.request.user) == Role.ADMIN
+        )
+        return queryset if inclure_inactifs else queryset.filter(actif=True)
+
+    def perform_destroy(self, instance):
+        instance.actif = False
+        instance.save(update_fields=["actif"])
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):

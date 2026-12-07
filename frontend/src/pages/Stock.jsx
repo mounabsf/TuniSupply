@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeftRight, Boxes, Package, Pencil, Plus, Search, ShieldAlert, Trash2, TrendingUp, X } from "lucide-react";
 import { api } from "../api.js";
+import { useAuth } from "../auth/context.js";
 
 // Mêmes styles que Demandes.jsx / DemandeForm.jsx
 const input = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100";
@@ -154,6 +155,8 @@ function Stat({ icone: Icone, titre, valeur, detail, teinte }) {
 export default function Stock() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { user } = useAuth();
+  const peutGerer = ["ADMIN", "GROSSISTE"].includes(user?.role);
   const [produits, setProduits] = useState([]);
   const [tous, setTous] = useState([]);
   const [d, setD] = useState(null);
@@ -163,6 +166,7 @@ export default function Stock() {
   const [fenetre, setFenetre] = useState(null);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState("");
+  const fenetreVisible = pathname.endsWith("/nouveau") ? { type: "produit" } : fenetre;
 
   const charger = () => {
     const p = new URLSearchParams();
@@ -217,6 +221,15 @@ export default function Stock() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
+          <h1 className="text-3xl font-extrabold text-slate-800">Inventaire central</h1>
+          <p className="text-slate-500">Catalogue général, niveaux de stock et mouvements récents.</p>
+        </div>
+        {peutGerer && (
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => setFenetre({ type: "mouvement" })} className={btnSecondaire}><ArrowLeftRight size={18} /> Mouvement</button>
+            <button onClick={() => setFenetre({ type: "produit" })} className={btnPrimaire}><Plus size={18} /> Nouveau produit</button>
+          </div>
+        )}
           <h1 className="text-3xl font-extrabold text-slate-800">Stocks des commerces</h1>
           <p className="text-slate-500">Suivez vos produits, vos niveaux de stock et les mouvements récents.</p>
         </div>
@@ -282,6 +295,22 @@ export default function Stock() {
               {p.quantity === 0 ? "Rupture" : p.is_low_stock ? "Stock bas" : "Disponible"}
             </span>
 
+            {peutGerer && (
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => setFenetre({ type: "mouvement", produit: p })}
+                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+                  <ArrowLeftRight size={14} /> Mouvement
+                </button>
+                <button onClick={() => setFenetre({ type: "produit", produit: p })}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                  <Pencil size={14} /> Modifier
+                </button>
+                <button onClick={() => supprimer(p)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-3 py-1.5 text-sm font-semibold text-rose-600 hover:bg-rose-100">
+                  <Trash2 size={14} /> Retirer
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <button onClick={() => setFenetre({ type: "mouvement", produit: p })}
                 className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
@@ -300,6 +329,8 @@ export default function Stock() {
         ))}
       </div>
 
+      {fenetreVisible?.type === "produit" && <FormProduit produit={fenetreVisible.produit} onClose={fermer} onSave={enregistrerProduit} />}
+      {fenetreVisible?.type === "mouvement" && <FormMouvement produits={tous} produit={fenetreVisible.produit} onClose={fermer} onSave={enregistrerMouvement} />}
       {fenetre?.type === "produit" && <FormProduit produit={fenetre.produit} onClose={fermer} onSave={enregistrerProduit} />}
       {fenetre?.type === "mouvement" && <FormMouvement produits={tous} produit={fenetre.produit} onClose={fermer} onSave={enregistrerMouvement} />}
     </div>

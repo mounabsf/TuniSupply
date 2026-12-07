@@ -125,6 +125,17 @@ export default function Home() {
           <Barres items={d.anomalies_par_type.map((t) => ({ label: t.label, value: t.n, color: COULEUR_TYPE[t.code] }))} />
         </Carte>
       );
+    if (m.key === "stocks")
+      return (
+        <Carte key={m.key} titre={m.title} module={m}>
+          <p className="text-sm leading-6 text-slate-600">
+            Consultez les quantités, seuils critiques et jours de couverture des stocks par commerce.
+          </p>
+          <Link to={m.base} className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-emerald-700 hover:text-emerald-800">
+            Consulter les stocks <ArrowRight size={16} />
+          </Link>
+        </Carte>
+      );
     if (m.key === "comptes")
       return d.comptes && (
         <Carte key={m.key} titre={m.title} module={m}>
