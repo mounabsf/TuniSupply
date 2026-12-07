@@ -76,8 +76,9 @@ actions: [
     actions: [
       { label: "Ajouter un lot", icon: PlusCircle, to: "/ressources/nouveau" },
       { label: "Ressources en temps réel", icon: Warehouse, to: "/ressources", end: true },
-      { label: "Alertes de pénurie", icon: Bell },
-      { label: "Incohérences de volume", icon: ShieldAlert },
+      { label: "Seuils de pénurie", icon: Gauge, to: "/ressources/seuils" },
+      { label: "Alertes de pénurie", icon: Bell, to: "/ressources/alertes" },
+      { label: "Incohérences de volume", icon: ShieldAlert, to: "/ressources/incoherences" },
     ],
   },
   {
@@ -111,6 +112,7 @@ actions: [
     actions: [
       { label: "Liste des fournisseurs", icon: Building2, to: "/fournisseurs", end: true },
       { label: "Ajouter un fournisseur", icon: UserPlus, to: "/fournisseurs/nouveau" },
+      { label: "Trouver un grossiste", icon: Sparkles, to: "/fournisseurs/matching" },
     ],
   },
   {

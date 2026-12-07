@@ -1,12 +1,42 @@
 from rest_framework import serializers
 
-from .models import CentreDistribution, RessourceSubventionnee
+from .models import CentreDistribution, RessourceSubventionnee, SeuilStock
 
 
 class CentreDistributionSerializer(serializers.ModelSerializer):
     class Meta:
         model = CentreDistribution
         fields = ["id", "nom", "adresse", "capacite_stockage"]
+
+
+class SeuilStockSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SeuilStock
+        fields = ["id", "type_ressource", "seuil_critique"]
+
+    def validate_type_ressource(self, value):
+        value = " ".join(value.split())
+        if not value:
+            raise serializers.ValidationError("Le type de ressource est obligatoire.")
+        return value
+
+    def validate_seuil_critique(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Le seuil critique doit être supérieur à 0.")
+        return value
+
+    def validate(self, attrs):
+        type_ressource = attrs.get("type_ressource")
+        if type_ressource:
+            normalized = " ".join(type_ressource.split()).casefold()
+            seuils = SeuilStock.objects.all()
+            if self.instance:
+                seuils = seuils.exclude(pk=self.instance.pk)
+            if any(" ".join(item.type_ressource.split()).casefold() == normalized for item in seuils):
+                raise serializers.ValidationError({
+                    "type_ressource": "Un seuil existe déjà pour ce type de ressource.",
+                })
+        return attrs
 
 
 class RessourceSubventionneeSerializer(serializers.ModelSerializer):

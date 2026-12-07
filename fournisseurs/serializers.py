@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import Fournisseur, Livraison
@@ -55,3 +57,10 @@ class LivraisonSerializer(serializers.ModelSerializer):
     class Meta:
         model = Livraison
         fields = ["id", "date_livraison", "quantite_livree", "conforme", "ponctuel"]
+
+
+class RecommandationParamsSerializer(serializers.Serializer):
+    """Paramètres de GET /api/fournisseurs/recommandation/ (7.5)."""
+    zone = serializers.CharField()
+    quantite = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
+    limite = serializers.IntegerField(required=False, default=5, min_value=1, max_value=20)

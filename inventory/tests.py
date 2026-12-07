@@ -109,7 +109,7 @@ class InventoryApiTests(APITestCase):
         self.assertEqual(len(products.data), 1)
         self.assertTrue(products.data[0]['is_low_stock'])
 
-        dashboard = self.client.get('/api/dashboard/')
+        dashboard = self.client.get('/api/stock/dashboard/')
         self.assertEqual(dashboard.status_code, status.HTTP_200_OK)
         self.assertEqual(dashboard.data['total_products'], 1)
         self.assertEqual(dashboard.data['total_units'], 4)

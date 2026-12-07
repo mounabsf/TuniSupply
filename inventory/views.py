@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db.models import DecimalField, ExpressionWrapper, F, Q, Sum
 from rest_framework import mixins, viewsets
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -60,6 +61,9 @@ class StockMovementViewSet(
 
 
 class DashboardView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
     def get(self, request):
         products = Product.objects.filter(is_active=True)
         totals = products.aggregate(

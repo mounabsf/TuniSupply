@@ -26,12 +26,15 @@ import RequireAuth from "./auth/RequireAuth.jsx";
 import Stocks from "./pages/Stocks.jsx";
 import StockForm from "./pages/StockForm.jsx";
 
-import InventoryApp from "./pages/InventoryApp.jsx";
 import Stock from "./pages/Stock.jsx";
 import StockHistorique from "./pages/StockHistorique.jsx";
 import Fournisseurs from "./pages/Fournisseurs.jsx";
 import FournisseurForm from "./pages/FournisseurForm.jsx";
 import FournisseurHistorique from "./pages/FournisseurHistorique.jsx";
+import MatchingGrossiste from "./pages/MatchingGrossiste.jsx";
+import AlertesPenurie from "./pages/AlertesPenurie.jsx";
+import IncoherencesVolume from "./pages/IncoherencesVolume.jsx";
+import SeuilsStock from "./pages/SeuilsStock.jsx";
 export default function App() {
   return (
     <Routes>
@@ -71,6 +74,9 @@ export default function App() {
         <Route path="/ressources" element={<Ressources />} />
         <Route path="/ressources/nouveau" element={<LotForm />} />
         <Route path="/ressources/:id/modifier" element={<LotForm />} />
+        <Route path="/ressources/seuils" element={<SeuilsStock />} />
+        <Route path="/ressources/alertes" element={<AlertesPenurie />} />
+        <Route path="/ressources/incoherences" element={<IncoherencesVolume />} />
         {/* ===== Module Anomalies & alertes ===== */}
         <Route path="/anomalies" element={<Anomalies />} />
         <Route path="/anomalies/nouveau" element={<AnomalieForm />} />
@@ -89,7 +95,9 @@ export default function App() {
         {/* ===== Module Fournisseurs ===== */}
         <Route path="/fournisseurs" element={<Fournisseurs />} />
         <Route path="/fournisseurs/nouveau" element={<FournisseurForm />} />
+        <Route path="/fournisseurs/:id/modifier" element={<FournisseurForm />} />
         <Route path="/fournisseurs/:id/livraisons" element={<FournisseurHistorique />} />
+        <Route path="/fournisseurs/matching" element={<MatchingGrossiste />} />
         <Route path="/anomalies/liees/:id" element={<AnomaliesLiees />} />
         {/* ===== Module Gestion des stocks (Yessin) ===== */}
         <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT", "INSPECTEUR"]} />}>
