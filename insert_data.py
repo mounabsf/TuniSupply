@@ -145,7 +145,7 @@ try:
             {"password": pwd, "is_superuser": 0, "first_name": fn, "last_name": ln,
              "email": email, "is_staff": 0, "is_active": 1})
         U[username] = uid
-        get_or_create(T["profil"], {"user_id": uid}, {"role": role, "telephone": tel})
+        get_or_create(T["profil"], {"user_id": uid}, {"role": role, "telephone": tel, "depot_rattachement": ""})
         print(("Utilisateur ajouté : " if created else "Utilisateur déjà existant : ") + username)
 
     # Le compte admin existant (s'il y en a un) peut aussi posséder des commerces

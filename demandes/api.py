@@ -7,10 +7,7 @@ from rest_framework.response import Response
 
 from .models import Commerce, DemandeAllocation, LigneDemande, Produit, StatutDemande
 from .serializers import CommerceSerializer, DemandeSerializer, ProduitSerializer
-from rest_framework.response import Response
-from rest_framework import status
 
-from .services import regrouper_demandes_geographiquement
 # TEMPORAIRE (développement) : pas d'authentification, en attendant le login du groupe.
 OPEN = dict(authentication_classes=[], permission_classes=[AllowAny])
 
@@ -67,16 +64,10 @@ class CommerceViewSet(viewsets.ReadOnlyModelViewSet):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def regroupement(request):
-    try:
-        rayon = float(request.query_params.get("rayon_km", 2))
-        minimum = int(request.query_params.get("min_commerces", 3))
-        resultat = regrouper_demandes_geographiquement(
-            rayon_km=rayon,
-            min_commerces=minimum
-        )
-        return Response(resultat)
-    except (ValueError, TypeError) as erreur:
-        return Response(
-            {"erreur": str(erreur)},
-            status=status.HTTP_400_BAD_REQUEST
-        )
+    qs = (LigneDemande.objects.filter(demande__statut=StatutDemande.EN_ATTENTE)
+          .values(zone=F("demande__commerce__zone__nom"),
+                  gouvernorat=F("demande__commerce__zone__gouvernorat"),
+                  produit_nom=F("produit__nom"))
+          .annotate(total=Sum("quantite_demandee"), nb=Count("demande", distinct=True))
+          .order_by("zone", "produit_nom"))
+    return Response(list(qs))

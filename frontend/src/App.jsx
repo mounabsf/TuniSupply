@@ -12,6 +12,7 @@ import Ressources from "./pages/Ressources.jsx";
 import LotForm from "./pages/LotForm.jsx";
 import Anomalies from "./pages/Anomalies.jsx";
 import AnomalieForm from "./pages/AnomalieForm.jsx";
+import AnomalieDetail from "./pages/AnomalieDetail.jsx";
 import Alertes from "./pages/Alertes.jsx";
 import AnomaliesLiees from "./pages/AnomaliesLiees.jsx";
 import Login from "./pages/Login.jsx";
@@ -24,10 +25,6 @@ import OperationForm from "./pages/OperationForm.jsx";
 import RequireAuth from "./auth/RequireAuth.jsx";
 import Stocks from "./pages/Stocks.jsx";
 import StockForm from "./pages/StockForm.jsx";
-import AlertesPenurie from "./pages/AlertesPenurie.jsx";
-import IncoherencesVolume from "./pages/IncoherencesVolume.jsx";
-import SeuilsStock from "./pages/SeuilsStock.jsx";
-import AvanceeDetail from "./pages/AvanceeDetail.jsx";
 
 import InventoryApp from "./pages/InventoryApp.jsx";
 import Stock from "./pages/Stock.jsx";
@@ -69,19 +66,16 @@ export default function App() {
         <Route path="/demandes/nouvelle" element={<DemandeForm />} />
         <Route path="/demandes/:id/modifier" element={<DemandeForm />} />
         <Route path="/regroupement" element={<Regroupement />} />
-<Route path="/demandes/avancees/:slug" element={<AvanceeDetail />} />
+
         {/* ===== Module Ressources (Oumaima) ===== */}
         <Route path="/ressources" element={<Ressources />} />
         <Route path="/ressources/nouveau" element={<LotForm />} />
         <Route path="/ressources/:id/modifier" element={<LotForm />} />
-        <Route path="/ressources/alertes" element={<AlertesPenurie />} />
-<Route path="/ressources/incoherences" element={<IncoherencesVolume />} />
-<Route path="/ressources/seuils" element={<SeuilsStock />} />
-
         {/* ===== Module Anomalies & alertes ===== */}
         <Route path="/anomalies" element={<Anomalies />} />
         <Route path="/anomalies/nouveau" element={<AnomalieForm />} />
         <Route path="/anomalies/:id/modifier" element={<AnomalieForm />} />
+        <Route path="/anomalies/:id" element={<AnomalieDetail />} />
         {/* « Alertes prioritaires » : sprint suivant -> redirection tant que ALERTES_ACTIVE est false */}
         <Route path="/anomalies/alertes" element={ALERTES_ACTIVE ? <Alertes /> : <Navigate to="/anomalies" replace />} />
         {/* « Anomalies liées » : sprint suivant -> redirection tant que LIEES_ACTIVE est false */}

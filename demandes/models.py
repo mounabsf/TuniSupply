@@ -1,11 +1,9 @@
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
 # ---------- MODÈLES TEMPORAIRES (à remplacer par ceux des camarades) ----------
 class ZoneGeographique(models.Model):
-    """Zone administrative : gouvernorat et secteur (indépendante des groupes DBSCAN)."""
     nom = models.CharField(max_length=100)
     gouvernorat = models.CharField(max_length=100)
 
@@ -30,12 +28,6 @@ class Commerce(models.Model):
     matricule_fiscale = models.CharField(max_length=50, blank=True)
     adresse = models.CharField(max_length=255, blank=True)
     zone = models.ForeignKey(ZoneGeographique, on_delete=models.PROTECT)
-
-    # Coordonnées GPS réelles du commerce (utilisées par DBSCAN)
-    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True,
-                                   validators=[MinValueValidator(-90), MaxValueValidator(90)])
-    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True,
-                                    validators=[MinValueValidator(-180), MaxValueValidator(180)])
 
     def __str__(self):
         return self.nom_boutique
@@ -86,47 +78,3 @@ class LigneDemande(models.Model):
 
     def __str__(self):
         return f"{self.produit} x {self.quantite_demandee}"
-
-
-# ---------- AVANCÉES (menu de gauche, lues depuis la base) ----------
-class Avancee(models.Model):
-    """Une fonctionnalité avancée du projet (affichée dans le menu de gauche)."""
-
-    class Composant(models.TextChoices):
-        GENERIQUE = "GENERIQUE", "Générique (texte seulement)"
-        LEGITIMITE = "LEGITIMITE", "Simulateur de légitimité"
-        REGROUPEMENT = "REGROUPEMENT", "Aperçu du regroupement"
-
-    class Statut(models.TextChoices):
-        ACTIVE = "ACTIVE", "Active"
-        PROPOSEE = "PROPOSEE", "Proposée"
-
-    slug = models.SlugField(unique=True)                 # sert dans l'URL
-    nom_menu = models.CharField(max_length=60)           # texte du lien dans le menu
-    titre = models.CharField(max_length=200)             # titre complet de la page
-    icone = models.CharField(max_length=40, default="Sparkles")  # nom d'icône lucide-react
-    objectif = models.TextField()
-    description = models.TextField(blank=True)
-    composant = models.CharField(max_length=20, choices=Composant.choices,
-                                 default=Composant.GENERIQUE)
-    statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.ACTIVE)
-    visible_menu = models.BooleanField(default=True)
-    ordre = models.PositiveIntegerField(default=0)
-
-    class Meta:
-        ordering = ["ordre", "id"]
-
-    def __str__(self):
-        return self.nom_menu
-
-
-class EtapeAvancee(models.Model):
-    avancee = models.ForeignKey(Avancee, on_delete=models.CASCADE, related_name="etapes")
-    ordre = models.PositiveIntegerField(default=0)
-    texte = models.CharField(max_length=300)
-
-    class Meta:
-        ordering = ["ordre", "id"]
-
-    def __str__(self):
-        return self.texte
