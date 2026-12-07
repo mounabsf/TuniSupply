@@ -64,15 +64,7 @@ export default function DemandeForm() {
           <div key={i} className="flex gap-3">
             <select className={input} value={l.produit} onChange={(e) => majLigne(i, "produit", e.target.value)}>
               <option value="">Produit</option>
-              {produits.map((p) => (
-                <option
-                  key={p.id}
-                  value={p.id}
-                  disabled={p.indisponible_national && String(p.id) !== String(l.produit)}
-                >
-                  {p.nom}{p.indisponible_national ? " — rupture nationale" : ""}
-                </option>
-              ))}
+              {produits.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
             </select>
             <input
               type="number" min="0.01" step="0.01" placeholder="Quantité"

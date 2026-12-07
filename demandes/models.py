@@ -13,17 +13,9 @@ class ZoneGeographique(models.Model):
 
 class Produit(models.Model):
     nom = models.CharField(max_length=100)
-    sku = models.CharField(max_length=32, unique=True, null=True, blank=True)
-    categorie = models.CharField(max_length=80, blank=True)
-    description = models.TextField(blank=True)
     prix_unitaire_legal = models.DecimalField(max_digits=10, decimal_places=3)
     # plafond officiel du ministère par demande (sert au calcul du score)
     plafond_ministere = models.DecimalField(max_digits=10, decimal_places=2, default=100)
-    seuil_alerte = models.PositiveIntegerField(default=0)
-    indisponible_national = models.BooleanField(default=False)
-    motif_rupture = models.CharField(max_length=240, blank=True)
-    rupture_modifiee_le = models.DateTimeField(null=True, blank=True)
-    actif = models.BooleanField(default=True)
 
     def __str__(self):
         return self.nom
