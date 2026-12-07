@@ -1,7 +1,8 @@
 import {
-  AlertTriangle, Boxes, Brain, ClipboardList, Gauge, Map, MapPinned,
+  AlertTriangle, ArrowLeftRight, Boxes, Brain, ClipboardCheck, ClipboardList, Gauge, Map, MapPinned,
   PlusCircle, ShieldAlert, Sparkles, Truck, Warehouse, Bell,
   Package, Route, Search, UserCog, UserPlus, Users,
+  History,
 } from "lucide-react";
 
 export const modules = [
@@ -29,14 +30,19 @@ export const modules = [
     owner: "Yessin",
     icon: Boxes,
     base: "/stocks",
-    prefixes: ["/stocks"],
+    prefixes: ["/stocks", "/stock"],
     ready: true,
-    roles: ["ADMIN", "COMMERCANT", "INSPECTEUR"],
+    roles: ["ADMIN", "COMMERCANT", "INSPECTEUR", "GROSSISTE"],
     description: "Suivi et contrôle des inventaires des Hanouts.",
     tone: { bg: "bg-sky-50", text: "text-sky-600", grad: "from-sky-500 to-blue-600" },
     actions: [
       { label: "Stocks", icon: Boxes, to: "/stocks", end: true },
+      { label: "Inventaire central", icon: Package, to: "/stock", end: true },
+      { label: "Nouveau produit", icon: PlusCircle, to: "/stock/nouveau", roles: ["ADMIN", "GROSSISTE"] },
+      { label: "Historique du stock central", icon: History, to: "/stock/historique" },
       { label: "Déclarer un stock", icon: Package, to: "/stocks/nouveau", roles: ["ADMIN", "COMMERCANT"] },
+      { label: "Inventaire physique", icon: ClipboardCheck, to: "/stocks/inventaire", roles: ["ADMIN", "COMMERCANT"] },
+      { label: "Affectations prioritaires", icon: ArrowLeftRight, to: "/stocks/affectations", roles: ["ADMIN", "GROSSISTE"] },
     ],
   },
   {

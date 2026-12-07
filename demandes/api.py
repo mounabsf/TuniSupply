@@ -5,7 +5,10 @@ from rest_framework.decorators import action, api_view, authentication_classes, 
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from comptes.authentication import SessionAuthentication401
+from comptes.models import Role, role_de
 from .models import Commerce, DemandeAllocation, LigneDemande, Produit, StatutDemande
+from .permissions import AdminOrReadOnly
 from .serializers import CommerceSerializer, DemandeSerializer, ProduitSerializer
 
 # TEMPORAIRE (développement) : pas d'authentification, en attendant le login du groupe.
@@ -46,11 +49,23 @@ class DemandeViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(demande).data)
 
 
-class ProduitViewSet(viewsets.ReadOnlyModelViewSet):
+class ProduitViewSet(viewsets.ModelViewSet):
     queryset = Produit.objects.all()
     serializer_class = ProduitSerializer
-    authentication_classes = []
-    permission_classes = [AllowAny]
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [AdminOrReadOnly]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        inclure_inactifs = (
+            self.request.query_params.get("inclure_inactifs") == "true"
+            and role_de(self.request.user) == Role.ADMIN
+        )
+        return queryset if inclure_inactifs else queryset.filter(actif=True)
+
+    def perform_destroy(self, instance):
+        instance.actif = False
+        instance.save(update_fields=["actif"])
 
 
 class CommerceViewSet(viewsets.ReadOnlyModelViewSet):

@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     'comptes',
     'dashboard',
     'stocks',
+    'inventory.apps.InventoryConfig',
     'rest_framework',
 ]
 
