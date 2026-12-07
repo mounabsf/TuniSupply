@@ -1,6 +1,8 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from rest_framework.test import APIClient
 
+from comptes.models import Profil, Role
 from demandes.models import Commerce, ZoneGeographique
 
 from .models import Alerte, Inspecteur, SignalementAnomalie, TypeAnomalie, Urgence
@@ -160,16 +162,18 @@ class ModificationSuppressionTests(AnomaliesTestCase):
         pk = self.creer(self.c1)                              # auteur : admin
         insp = User.objects.create_user("insp", password="x")
         Profil.objects.filter(user=insp).update(role=Role.INSPECTEUR)
+        insp = User.objects.get(pk=insp.pk)
         autre = User.objects.create_user("autre_insp", password="x")
         Profil.objects.filter(user=autre).update(role=Role.INSPECTEUR)
+        autre = User.objects.get(pk=autre.pk)
         marchand = User.objects.create_user("marchand", password="x")
 
-        # un commerçant peut lire mais pas modifier ni supprimer
+        # un commerçant ne peut voir que les signalements de ses commerces
         self.client.force_login(marchand)
         self.assertEqual(self.client.get("/api/signalements/").status_code, 200)
-        self.assertFalse(self.client.get(f"/api/signalements/{pk}/").json()["peut_modifier"])
-        self.assertEqual(self.modifier(pk, description="x").status_code, 403)
-        self.assertEqual(self.client.delete(f"/api/signalements/{pk}/").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/signalements/{pk}/").status_code, 404)
+        self.assertEqual(self.modifier(pk, description="x").status_code, 404)
+        self.assertEqual(self.client.delete(f"/api/signalements/{pk}/").status_code, 404)
 
         # un inspecteur : seulement SES signalements
         self.client.force_login(insp)
@@ -288,7 +292,7 @@ class SuiviTestCase(TestCase):
     def utilisateur(self, nom, role):
         u = get_user_model().objects.create_user(nom, password="x")
         Profil.objects.filter(user=u).update(role=role)
-        return u
+        return get_user_model().objects.get(pk=u.pk)
 
 
 class StatutTests(SuiviTestCase):
@@ -336,7 +340,7 @@ class StatutTests(SuiviTestCase):
         pk = self.creer()
         self.client.force_login(self.utilisateur("marchand", Role.COMMERCANT))
         self.assertEqual(self.changer(pk, "EN_COURS").status_code, 403)
-        self.assertFalse(self.client.get(f"/api/signalements/{pk}/").json()["peut_traiter"])
+        self.assertEqual(self.client.get(f"/api/signalements/{pk}/").status_code, 404)
         # tout inspecteur peut traiter, même un signalement qu'il n'a pas écrit
         self.client.force_login(self.utilisateur("insp", Role.INSPECTEUR))
         self.assertEqual(self.changer(pk, "EN_COURS").status_code, 200)
@@ -414,8 +418,14 @@ class CommentaireTests(SuiviTestCase):
                                 content_type="application/json")
 
     def test_tout_compte_connecte_peut_commenter(self):
-        pk = self.creer()
-        self.client.force_login(self.utilisateur("marchand", Role.COMMERCANT))
+        marchand = self.utilisateur("marchand", Role.COMMERCANT)
+        commerce = Commerce.objects.create(
+            commercant=marchand,
+            nom_boutique="Merchant comment shop",
+            zone=self.zone_a,
+        )
+        pk = self.creer(commerce)
+        self.client.force_login(marchand)
         r = self.commenter(pk)
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.json()["auteur_nom"], "marchand")
@@ -427,13 +437,18 @@ class CommentaireTests(SuiviTestCase):
         self.assertEqual(self.commenter(self.creer(), "   ").status_code, 400)
 
     def test_suppression_auteur_ou_admin(self):
-        pk = self.creer()
         marchand = self.utilisateur("marchand", Role.COMMERCANT)
+        commerce = Commerce.objects.create(
+            commercant=marchand,
+            nom_boutique="Merchant comment owner shop",
+            zone=self.zone_a,
+        )
+        pk = self.creer(commerce)
         autre = self.utilisateur("autre", Role.COMMERCANT)
         self.client.force_login(marchand)
         cid = self.commenter(pk).json()["id"]
         self.client.force_login(autre)
-        self.assertEqual(self.client.delete(f"/api/signalements/{pk}/commentaires/{cid}/").status_code, 403)
+        self.assertEqual(self.client.delete(f"/api/signalements/{pk}/commentaires/{cid}/").status_code, 404)
         self.client.force_login(marchand)
         self.assertEqual(self.client.delete(f"/api/signalements/{pk}/commentaires/{cid}/").status_code, 204)
         cid2 = self.commenter(pk).json()["id"]
@@ -651,7 +666,7 @@ class GroupesTests(SuiviTestCase):
     def test_droits(self):
         a = self.creer(self.c1)
         self.client.force_login(self.utilisateur("marchand", Role.COMMERCANT))
-        self.assertFalse(self.client.get("/api/signalements/groupes/").json()["peut_traiter"])
+        self.assertEqual(self.client.get("/api/signalements/groupes/").status_code, 403)
         for url, data in (("/api/signalements/statut-groupe/", {"ids": [a], "statut": "RESOLU"}),
                           (f"/api/signalements/{a}/doublon/", {"de": a})):
             self.assertEqual(self.client.post(url, data, content_type="application/json").status_code, 403)
@@ -692,3 +707,85 @@ class StatsParStatutTests(SuiviTestCase):
         self.assertEqual(d["par_statut"], {"NOUVEAU": 1, "EN_COURS": 0, "RESOLU": 1, "REJETE": 0})
         self.assertEqual(sum(d["par_statut"].values()), d["total"])
         self.assertTrue(a)
+
+
+class MerchantAnomalyAccessTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.merchant = user_model.objects.create_user(username="anomaly-merchant")
+        self.other_merchant = user_model.objects.create_user(username="other-anomaly-merchant")
+        Profil.objects.update_or_create(
+            user=self.merchant,
+            defaults={"role": Role.COMMERCANT},
+        )
+        Profil.objects.update_or_create(
+            user=self.other_merchant,
+            defaults={"role": Role.COMMERCANT},
+        )
+        self.zone = ZoneGeographique.objects.create(nom="Merchant zone", gouvernorat="Sfax")
+        self.own_shop = Commerce.objects.create(
+            commercant=self.merchant,
+            nom_boutique="Own shop",
+            zone=self.zone,
+        )
+        self.other_shop = Commerce.objects.create(
+            commercant=self.other_merchant,
+            nom_boutique="Other shop",
+            zone=self.zone,
+        )
+        self.own_report = SignalementAnomalie.objects.create(
+            commerce=self.own_shop,
+            type_anomalie=TypeAnomalie.AUTRE,
+            description="Own merchant report",
+        )
+        self.other_report = SignalementAnomalie.objects.create(
+            commerce=self.other_shop,
+            type_anomalie=TypeAnomalie.AUTRE,
+            description="Other merchant report",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.merchant)
+
+    def test_merchants_only_see_reports_and_statistics_for_their_shops(self):
+        response = self.client.get("/api/signalements/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([report["id"] for report in response.data], [self.own_report.pk])
+        self.assertEqual(
+            self.client.get(f"/api/signalements/{self.other_report.pk}/").status_code,
+            404,
+        )
+        self.assertEqual(self.client.get("/api/signalements/stats/").data["total"], 1)
+        self.assertEqual(
+            self.client.get(f"/api/signalements/{self.own_report.pk}/liees/").data,
+            [],
+        )
+        self.assertEqual(
+            self.client.get(f"/api/signalements/{self.own_report.pk}/analyse/").data["liees"],
+            [],
+        )
+
+    def test_merchants_can_report_only_their_own_shop_and_cannot_read_alerts(self):
+        response = self.client.post(
+            "/api/signalements/",
+            {
+                "commerce": self.own_shop.pk,
+                "type_anomalie": TypeAnomalie.PRIX_ABUSIF,
+                "description": "A report from this merchant",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIsNone(SignalementAnomalie.objects.get(pk=response.data["id"]).inspecteur)
+
+        other_shop_response = self.client.post(
+            "/api/signalements/",
+            {
+                "commerce": self.other_shop.pk,
+                "type_anomalie": TypeAnomalie.PRIX_ABUSIF,
+                "description": "A report for another shop",
+            },
+            format="json",
+        )
+        self.assertEqual(other_shop_response.status_code, 403)
+        self.assertEqual(self.client.get("/api/alertes/").status_code, 403)
+        self.assertEqual(self.client.get("/api/signalements/groupes/").status_code, 403)

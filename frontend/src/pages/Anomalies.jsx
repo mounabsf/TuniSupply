@@ -8,6 +8,7 @@ import AnomaliesStats from "../components/AnomaliesStats.jsx";
 import CarteSignalement from "../components/CarteSignalement.jsx";
 import PipelineStatuts from "../components/PipelineStatuts.jsx";
 import { api } from "../api.js";
+import { useAuth } from "../auth/context.js";
 import { TAILLES_PAGE, TYPES } from "../anomaliesConfig.js";
 
 const ICONES = { PRIX_ABUSIF: Tag, STOCKAGE_EXCESSIF: Package, PRODUIT_PERIME: CalendarX, AUTRE: HelpCircle };
@@ -18,6 +19,7 @@ const ilYa = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 const FILTRES = ["statut", "type", "date_min"];
 
 export default function Anomalies() {
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const p = (nom, defaut = "") => params.get(nom) ?? defaut;
   const page = Number(p("page", "1")) || 1;
@@ -83,7 +85,11 @@ export default function Anomalies() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-teal-600">Anomalies signalées</h1>
-          <p className="text-slate-500">Signalements enregistrés par les inspecteurs sur le terrain.</p>
+          <p className="text-slate-500">
+            {user?.role === "COMMERCANT"
+              ? "Signalements liés à vos commerces."
+              : "Signalements enregistrés par les inspecteurs sur le terrain."}
+          </p>
         </div>
         <Link to="/anomalies/nouveau" className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white shadow-lg shadow-emerald-600/30 transition hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-xl">
           <Plus size={18} /> Nouveau signalement

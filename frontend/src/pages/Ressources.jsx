@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AlertTriangle, Check, Clock, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useAuth } from "../auth/context.js";
 import { api } from "../api.js";
+import RessourcesDisponibles from "./RessourcesDisponibles.jsx";
 
 const ETATS = [
   ["", "Tous"],
@@ -30,7 +32,7 @@ const joursAvantPeremption = (d) => {
   return Math.round((new Date(`${d}T00:00:00`) - aujourdhui) / 86400000);
 };
 
-export default function Ressources() {
+function GestionRessources() {
   const location = useLocation();
   const navigate = useNavigate();
   const [lots, setLots] = useState([]);
@@ -190,6 +192,7 @@ export default function Ressources() {
                 <th className="px-5 py-4 font-semibold">Lot</th>
                 <th className="px-5 py-4 font-semibold">Type de ressource</th>
                 <th className="px-5 py-4 font-semibold">Centre</th>
+                <th className="px-5 py-4 font-semibold">Fournisseur</th>
                 <th className="px-5 py-4 text-right font-semibold">Quantité</th>
                 <th className="px-5 py-4 text-right font-semibold">Prix d'achat</th>
                 <th className="px-5 py-4 font-semibold">Péremption</th>
@@ -208,6 +211,7 @@ export default function Ressources() {
                     </td>
                     <td className="px-5 py-4 text-slate-700">{l.type_ressource}</td>
                     <td className="px-5 py-4 text-slate-700">{l.centre_nom}</td>
+                    <td className="px-5 py-4 text-slate-700">{l.fournisseur_nom || "—"}</td>
                     <td className="px-5 py-4 text-right font-semibold text-slate-800">{fmtNombre(l.quantite_totale_lot)}</td>
                     <td className="px-5 py-4 text-right text-slate-700">{fmtPrix(l.prix_achat_etat)}</td>
                     <td className="px-5 py-4 text-slate-700">
@@ -313,4 +317,11 @@ export default function Ressources() {
       )}
     </div>
   );
+}
+
+export default function Ressources() {
+  const { user } = useAuth();
+  return user?.role === "COMMERCANT"
+    ? <RessourcesDisponibles />
+    : <GestionRessources />;
 }
