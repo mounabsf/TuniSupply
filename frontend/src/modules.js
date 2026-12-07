@@ -22,6 +22,7 @@ export const modules = [
       { label: "Mes demandes", icon: ClipboardList, to: "/demandes", end: true },
       { label: "Nouvelle demande", icon: PlusCircle, to: "/demandes/nouvelle", roles: ["COMMERCANT"] },
       { label: "Regroupement par zone", icon: MapPinned, to: "/regroupement", roles: ["ADMIN", "GROSSISTE"] },
+      { label: "Affecter les stocks", icon: Boxes, to: "/affectation-stock", roles: ["ADMIN", "GROSSISTE"] },
     ],
   },
     {

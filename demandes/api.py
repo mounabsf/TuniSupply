@@ -22,6 +22,7 @@ from stocks.models import Stock
 
 from .models import Commerce, DemandeAllocation, LigneDemande, Produit, StatutDemande
 from .serializers import CommerceSerializer, DemandeSerializer, ProduitSerializer
+from .services import calculer_affectation
 
 
 class DemandeViewSet(viewsets.ModelViewSet):
@@ -40,6 +41,51 @@ class DemandeViewSet(viewsets.ModelViewSet):
             return qs.none()
         statut = self.request.query_params.get("statut")
         return qs.filter(statut=statut) if statut else qs
+
+    @action(detail=False, methods=["get", "post"], url_path="affectation")
+    @transaction.atomic
+    def affectation(self, request):
+        if role_de(request.user) not in (Role.ADMIN, Role.GROSSISTE):
+            raise PermissionDenied(
+                "Le calcul des affectations est réservé aux grossistes et administrateurs."
+            )
+        demandes = (
+            DemandeAllocation.objects.filter(statut=StatutDemande.EN_ATTENTE)
+            .select_related("commerce", "commerce__zone")
+            .prefetch_related("lignes__produit")
+        )
+        resultat = calculer_affectation(demandes)
+
+        if request.method == "POST":
+            for affectation in resultat["affectations"]:
+                demande = DemandeAllocation.objects.select_for_update().get(
+                    pk=affectation["demande_id"]
+                )
+                if demande.statut != StatutDemande.EN_ATTENTE:
+                    continue
+                total_accorde = Decimal("0")
+                for ligne_resultat in affectation["lignes"]:
+                    ligne = LigneDemande.objects.select_for_update().get(
+                        pk=ligne_resultat["ligne_id"]
+                    )
+                    quantite = Decimal(ligne_resultat["quantite_accordee"])
+                    ligne.quantite_accordee = quantite
+                    ligne.save(update_fields=["quantite_accordee"])
+                    total_accorde += quantite
+                if total_accorde > 0:
+                    demande.statut = StatutDemande.ACCEPTEE
+                    demande.date_acceptation = timezone.now()
+                    demande.grossiste = request.user
+                    demande.save(update_fields=[
+                        "statut",
+                        "date_acceptation",
+                        "grossiste",
+                    ])
+                    planifier_demandes_acceptees()
+            resultat["appliquee"] = True
+        else:
+            resultat["appliquee"] = False
+        return Response(resultat)
 
     def perform_create(self, serializer):
         if role_de(self.request.user) != Role.COMMERCANT:
@@ -196,6 +242,54 @@ class CommerceViewSet(viewsets.ReadOnlyModelViewSet):
         if role in (Role.ADMIN, Role.GROSSISTE):
             return self.queryset
         return self.queryset.none()
+
+
+@api_view(["GET", "POST"])
+@authentication_classes([SessionAuthentication401])
+@permission_classes([IsAuthenticated])
+def affectation_stocks(request):
+    if role_de(request.user) not in (Role.ADMIN, Role.GROSSISTE):
+        raise PermissionDenied(
+            "Le calcul des affectations est réservé aux grossistes et administrateurs."
+        )
+    demandes = (
+        DemandeAllocation.objects.filter(statut=StatutDemande.EN_ATTENTE)
+        .select_related("commerce", "commerce__zone")
+        .prefetch_related("lignes__produit")
+    )
+    resultat = calculer_affectation(demandes)
+
+    if request.method == "POST":
+        with transaction.atomic():
+            for affectation in resultat["affectations"]:
+                demande = DemandeAllocation.objects.select_for_update().get(
+                    pk=affectation["demande_id"]
+                )
+                if demande.statut != StatutDemande.EN_ATTENTE:
+                    continue
+                total_accorde = Decimal("0")
+                for ligne_resultat in affectation["lignes"]:
+                    ligne = LigneDemande.objects.select_for_update().get(
+                        pk=ligne_resultat["ligne_id"]
+                    )
+                    quantite = Decimal(ligne_resultat["quantite_accordee"])
+                    ligne.quantite_accordee = quantite
+                    ligne.save(update_fields=["quantite_accordee"])
+                    total_accorde += quantite
+                if total_accorde > 0:
+                    demande.statut = StatutDemande.ACCEPTEE
+                    demande.date_acceptation = timezone.now()
+                    demande.grossiste = request.user
+                    demande.save(update_fields=[
+                        "statut",
+                        "date_acceptation",
+                        "grossiste",
+                    ])
+            planifier_demandes_acceptees()
+        resultat["appliquee"] = True
+    else:
+        resultat["appliquee"] = False
+    return Response(resultat)
 
 
 @api_view(["GET"])

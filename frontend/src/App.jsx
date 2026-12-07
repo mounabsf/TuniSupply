@@ -8,6 +8,7 @@ import ComingSoon from "./pages/ComingSoon.jsx";
 import Demandes from "./pages/Demandes.jsx";
 import DemandeForm from "./pages/DemandeForm.jsx";
 import Regroupement from "./pages/Regroupement.jsx";
+import AffectationStock from "./pages/AffectationStock.jsx";
 import Ressources from "./pages/Ressources.jsx";
 import LotForm from "./pages/LotForm.jsx";
 import Anomalies from "./pages/Anomalies.jsx";
@@ -73,6 +74,7 @@ export default function App() {
         </Route>
         <Route element={<RequireAuth roles={["ADMIN", "GROSSISTE"]} />}>
           <Route path="/regroupement" element={<Regroupement />} />
+          <Route path="/affectation-stock" element={<AffectationStock />} />
         </Route>
 
         {/* ===== Module Ressources (Oumaima) ===== */}
