@@ -2,6 +2,8 @@ import { Component, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import * as Icons from "lucide-react";
 import { api } from "../api.js";
+import CarteRegroupement from "../components/CarteRegroupement.jsx";
+import { couleurGroupe } from "../components/couleursGroupes.js";
 
 const fmt = (n) => Number(n).toLocaleString("fr-FR");
 
@@ -208,6 +210,29 @@ function SimulateurLegitimite() {
 
 /* ================= REGROUPEMENT ================= */
 
+function ProduitsGroupe({ produits, clair }) {
+  const max = Math.max(...produits.map((p) => Number(p.quantite_totale)), 1);
+  return (
+    <ul className="space-y-3">
+      {produits.map((p) => (
+        <li key={p.produit_id}>
+          <div className="flex justify-between text-sm">
+            <span className={clair ? "text-white/90" : "font-medium text-[#3b2417]"}>
+              {p.produit_nom}
+              <span className="ml-1.5 text-[11px] opacity-60">· {p.nombre_demandes} demande(s)</span>
+            </span>
+            <b className={clair ? "text-white" : "text-[#75452f]"}>{fmt(p.quantite_totale)}</b>
+          </div>
+          <div className={`mt-1.5 h-1.5 rounded-full ${clair ? "bg-white/15" : "bg-[#efe4d3]"}`}>
+            <div className={`h-full rounded-full ${clair ? "bg-amber-300" : "bg-[#75452f]"}`}
+              style={{ width: `${(Number(p.quantite_totale) / max) * 100}%` }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ApercuRegroupement() {
   const [data, setData] = useState(null);
   const [chargement, setChargement] = useState(true);
@@ -216,36 +241,16 @@ function ApercuRegroupement() {
   useEffect(() => {
     api.get("/regroupement/?rayon_km=2&min_commerces=2")
       .then(setData)
-      .catch(() => setErreur("Impossible de charger les regroupements."))
+      .catch((e) => setErreur(e.erreur || "Impossible de charger les regroupements."))
       .finally(() => setChargement(false));
   }, []);
 
   const tous = Array.isArray(data?.groupes) ? data.groupes : [];
   const isoles = tous.filter((g) => g.isole);
-  const groupes = tous
-    .filter((g) => !g.isole)
-    .sort((a, b) => b.nombre_demandes - a.nombre_demandes || b.nombre_commerces - a.nombre_commerces);
+  // déjà classés par priorité par le backend
+  const groupes = tous.filter((g) => !g.isole);
+  const sansPosition = data?.commerces_sans_position || [];
   const [premier, ...autres] = groupes;
-
-  const Produits = ({ produits, clair }) => {
-    const max = Math.max(...produits.map((p) => Number(p.quantite_totale)), 1);
-    return (
-      <ul className="space-y-3">
-        {produits.map((p) => (
-          <li key={p.produit_id}>
-            <div className="flex justify-between text-sm">
-              <span className={clair ? "text-white/90" : "font-medium text-[#3b2417]"}>{p.produit_nom}</span>
-              <b className={clair ? "text-white" : "text-[#75452f]"}>{fmt(p.quantite_totale)}</b>
-            </div>
-            <div className={`mt-1.5 h-1.5 rounded-full ${clair ? "bg-white/15" : "bg-[#efe4d3]"}`}>
-              <div className={`h-full rounded-full ${clair ? "bg-amber-300" : "bg-[#75452f]"}`}
-                style={{ width: `${(Number(p.quantite_totale) / max) * 100}%` }} />
-            </div>
-          </li>
-        ))}
-      </ul>
-    );
-  };
 
   if (chargement) return <p className="p-6 text-[#8a6a52]">Chargement...</p>;
 
@@ -272,6 +277,21 @@ function ApercuRegroupement() {
         </Link>
       </div>
 
+      {sansPosition.length > 0 && (
+        <p className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
+          <Icons.MapPinOff size={16} />
+          {sansPosition.length} commerce(s) sans position GPS ne sont pas pris en compte :{" "}
+          {sansPosition.map((c) => c.nom).join(", ")}.
+          <Link to="/regroupement" className="font-bold underline">Les localiser</Link>
+        </p>
+      )}
+
+      {tous.length > 0 && (
+        <div className="overflow-hidden rounded-[2rem] shadow-sm ring-1 ring-[#e9d5b8]">
+          <CarteRegroupement groupes={tous} hauteur={320} />
+        </div>
+      )}
+
       {!erreur && !data?.message && groupes.length === 0 && (
         <p className="rounded-[2rem] bg-white p-10 text-center text-[#8a6a52]">
           Aucun groupe pour le moment. Les demandes en attente apparaîtront ici dès que des commerces seront voisins.
@@ -286,7 +306,10 @@ function ApercuRegroupement() {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
                 <Icons.Flame size={14} className="text-amber-300" /> À livrer en premier
               </span>
-              <h3 className="mt-4 text-2xl font-extrabold">Groupe 1</h3>
+              <h3 className="mt-4 flex items-center gap-3 text-2xl font-extrabold">
+                <span className="h-3.5 w-3.5 rounded-full ring-2 ring-white" style={{ background: couleurGroupe(premier) }} />
+                Groupe {premier.numero}
+              </h3>
               <p className="mt-1 text-sm text-white/70">
                 {premier.nombre_demandes} demande(s) dans {premier.nombre_commerces} commerces voisins : une seule tournée.
               </p>
@@ -300,7 +323,7 @@ function ApercuRegroupement() {
             </div>
             <div className="rounded-2xl bg-black/15 p-5 md:col-span-2">
               <p className="mb-4 text-xs font-semibold text-white/60">Quantités à préparer</p>
-              <Produits produits={premier.produits} clair />
+              <ProduitsGroupe produits={premier.produits} clair />
             </div>
           </div>
         </section>
@@ -309,19 +332,20 @@ function ApercuRegroupement() {
       {/* Les autres, par ordre de priorité */}
       {autres.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
-          {autres.map((g, i) => (
+          {autres.map((g) => (
             <article key={g.id} className="rounded-[2rem] bg-white p-5 shadow-sm ring-1 ring-[#e9d5b8]">
               <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#f6ecdd] font-extrabold text-[#75452f]">{i + 2}</span>
+                <span className="grid h-10 w-10 place-items-center rounded-xl font-extrabold text-white"
+                  style={{ background: couleurGroupe(g) }}>{g.numero}</span>
                 <div className="flex-1">
-                  <h3 className="font-bold text-[#3b2417]">Groupe {i + 2}</h3>
+                  <h3 className="font-bold text-[#3b2417]">Groupe {g.numero}</h3>
                   <p className="text-xs text-[#8a6a52]">{g.nombre_commerces} commerces proches</p>
                 </div>
                 <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
                   {g.nombre_demandes} demande(s)
                 </span>
               </div>
-              <div className="mt-4"><Produits produits={g.produits} /></div>
+              <div className="mt-4"><ProduitsGroupe produits={g.produits} /></div>
             </article>
           ))}
         </div>
@@ -339,16 +363,19 @@ const COMPOSANTS = {
 
 export default function AvanceeDetail() {
   const { slug } = useParams();
-  const [avancee, setAvancee] = useState(null);
-  const [erreur, setErreur] = useState("");
+  // résultat associé au slug demandé : changer de page n'affiche jamais l'ancienne
+  const [resultat, setResultat] = useState({ slug: null, avancee: null, erreur: "" });
 
   useEffect(() => {
-    setAvancee(null);
-    setErreur("");
+    let annule = false;
     api.get(`/avancees/${slug}/`)
-      .then(setAvancee)
-      .catch(() => setErreur("Cette fonctionnalité est introuvable."));
+      .then((a) => { if (!annule) setResultat({ slug, avancee: a, erreur: "" }); })
+      .catch(() => { if (!annule) setResultat({ slug, avancee: null, erreur: "Cette fonctionnalité est introuvable." }); });
+    return () => { annule = true; };
   }, [slug]);
+
+  const avancee = resultat.slug === slug ? resultat.avancee : null;
+  const erreur = resultat.slug === slug ? resultat.erreur : "";
 
   if (erreur) return <div className="rounded-2xl bg-rose-50 p-5 text-rose-700">{erreur}</div>;
   if (!avancee) return <p className="p-6 text-[#8a6a52]">Chargement...</p>;

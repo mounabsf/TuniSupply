@@ -1,7 +1,7 @@
 
 from decimal import Decimal, ROUND_HALF_UP
 from collections import defaultdict
-from math import radians
+from math import asin, cos, radians, sin, sqrt
 
 import numpy as np
 from sklearn.cluster import DBSCAN
@@ -66,46 +66,84 @@ def calculer_score(demande):
 RAYON_TERRE_KM = 6371.0088
 
 
-def regrouper_demandes_geographiquement(
-    rayon_km=2,
-    min_commerces=3
-):
+def distance_km(lat1, lng1, lat2, lng2):
+    """Distance à vol d'oiseau (formule de Haversine), en kilomètres."""
+    lat1, lng1, lat2, lng2 = map(radians, (lat1, lng1, lat2, lng2))
+    h = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lng2 - lng1) / 2) ** 2
+    return 2 * RAYON_TERRE_KM * asin(sqrt(h))
+
+
+def _consolider_produits(demandes):
+    """Additionne les quantités par produit pour une liste de demandes."""
+    produits = {}
+    for demande in demandes:
+        for ligne in demande.lignes.all():
+            p = produits.setdefault(ligne.produit_id, {
+                "produit_id": ligne.produit_id,
+                "produit_nom": ligne.produit.nom,
+                "quantite_totale": Decimal("0"),
+                "_demandes": set(),
+            })
+            p["quantite_totale"] += ligne.quantite_demandee
+            p["_demandes"].add(demande.id)
+
+    resultat = [
+        {
+            "produit_id": p["produit_id"],
+            "produit_nom": p["produit_nom"],
+            "quantite_totale": float(p["quantite_totale"]),
+            "nombre_demandes": len(p["_demandes"]),
+        }
+        for p in produits.values()
+    ]
+    # Les produits les plus demandés d'abord.
+    resultat.sort(key=lambda p: (-p["quantite_totale"], p["produit_nom"]))
+    return resultat
+
+
+def regrouper_demandes_geographiquement(rayon_km=2, min_commerces=3):
     """
-    Regroupe dynamiquement les commerces proches avec DBSCAN.
+    Regroupe les commerces proches avec DBSCAN (distance de Haversine).
 
     Paramètres :
-        rayon_km : rayon de proximité en kilomètres.
-        min_commerces : nombre minimal de commerces pour former
-                        un cluster.
+        rayon_km : distance maximale entre deux commerces voisins.
+        min_commerces : nombre minimal de commerces pour former un groupe.
 
     Seules les demandes EN_ATTENTE sont prises en compte.
+    Les groupes sont renvoyés par ordre de priorité (plus de demandes d'abord),
+    numérotés 1, 2, 3... ; les commerces isolés viennent ensuite.
     """
 
     if not 0 < rayon_km <= 50:
         raise ValueError("Le rayon doit être compris entre 0 et 50 km.")
 
     if not 2 <= min_commerces <= 100:
-        raise ValueError("min_commerces doit être compris entre 2 et 100.")
+        raise ValueError("Le minimum doit être compris entre 2 et 100 commerces.")
 
     demandes = list(
         DemandeAllocation.objects
         .filter(statut=StatutDemande.EN_ATTENTE)
-        .select_related(
-            "commerce",
-            "commerce__zone"
-        )
-        .prefetch_related(
-            "lignes__produit"
-        )
+        .select_related("commerce", "commerce__zone")
+        .prefetch_related("lignes__produit")
+        .order_by("id")
     )
 
-    # 1. Récupération des commerces ayant des coordonnées GPS.
+    # 1. Commerces concernés, séparés selon qu'ils ont une position GPS ou non.
     commerces = {}
+    sans_position = {}
 
     for demande in demandes:
         commerce = demande.commerce
 
         if commerce.latitude is None or commerce.longitude is None:
+            fiche = sans_position.setdefault(commerce.id, {
+                "id": commerce.id,
+                "nom": commerce.nom_boutique,
+                "adresse": commerce.adresse,
+                "gouvernorat": commerce.zone.gouvernorat,
+                "nombre_demandes": 0,
+            })
+            fiche["nombre_demandes"] += 1
             continue
 
         latitude = float(commerce.latitude)
@@ -114,7 +152,7 @@ def regrouper_demandes_geographiquement(
         if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
             continue
 
-        commerces[commerce.id] = {
+        fiche = commerces.setdefault(commerce.id, {
             "id": commerce.id,
             "nom": commerce.nom_boutique,
             "adresse": commerce.adresse,
@@ -122,146 +160,97 @@ def regrouper_demandes_geographiquement(
             "latitude": latitude,
             "longitude": longitude,
             "demandes": [],
-        }
+        })
+        fiche["demandes"].append(demande)
+
+    reponse = {
+        "rayon_km": rayon_km,
+        "min_commerces": min_commerces,
+        "nombre_groupes": 0,
+        "nombre_isoles": 0,
+        "nombre_commerces": len(commerces),
+        "nombre_demandes": 0,
+        "groupes": [],
+        "commerces_sans_position": list(sans_position.values()),
+    }
 
     if not commerces:
-        return {
-            "rayon_km": rayon_km,
-            "min_commerces": min_commerces,
-            "nombre_groupes": 0,
-            "nombre_commerces": 0,
-            "groupes": [],
-            "message": "Aucun commerce avec des coordonnées GPS valides."
-        }
+        reponse["message"] = (
+            "Aucune demande en attente n'a de commerce localisé."
+            if sans_position else
+            "Aucune demande en attente pour le moment."
+        )
+        return reponse
 
-    # 2. Association des demandes aux commerces.
-    for demande in demandes:
-        commerce_id = demande.commerce_id
-
-        if commerce_id in commerces:
-            commerces[commerce_id]["demandes"].append(demande)
-
-    # 3. Conversion des coordonnées en radians.
+    # 2. DBSCAN avec la distance de Haversine (coordonnées en radians).
     liste_commerces = list(commerces.values())
+    coordonnees = np.radians([[c["latitude"], c["longitude"]] for c in liste_commerces])
 
-    coordonnees = np.radians([
-        [c["latitude"], c["longitude"]]
-        for c in liste_commerces
-    ])
-
-    # 4. Application de DBSCAN avec la distance Haversine.
-    epsilon = rayon_km / RAYON_TERRE_KM
-
-    modele = DBSCAN(
-        eps=epsilon,
+    labels = DBSCAN(
+        eps=rayon_km / RAYON_TERRE_KM,
         min_samples=min_commerces,
         metric="haversine",
-        algorithm="ball_tree"
-    )
+        algorithm="ball_tree",
+    ).fit_predict(coordonnees)
 
-    labels = modele.fit_predict(coordonnees)
-
-    # 5. Construction dynamique des groupes.
-    groupes = defaultdict(list)
-
+    membres_par_groupe = defaultdict(list)
     for commerce, label in zip(liste_commerces, labels):
+        cle = f"ISOLE-{commerce['id']}" if label == -1 else f"GROUPE-{label}"
+        membres_par_groupe[cle].append(commerce)
 
-        if label == -1:
-            # Chaque commerce isolé reste identifiable.
-            identifiant = f"ISOLÉ-{commerce['id']}"
-        else:
-            identifiant = f"GROUPE-{label + 1}"
+    # 3. Consolidation des demandes et des quantités par groupe.
+    groupes = []
+    for cle, membres in membres_par_groupe.items():
+        demandes_groupe = [d for c in membres for d in c["demandes"]]
 
-        groupes[identifiant].append(commerce)
+        latitude_centre = sum(c["latitude"] for c in membres) / len(membres)
+        longitude_centre = sum(c["longitude"] for c in membres) / len(membres)
 
-    resultat = []
+        # Rayon réel du groupe : distance du centre au commerce le plus éloigné.
+        etendue_km = max(
+            distance_km(latitude_centre, longitude_centre, c["latitude"], c["longitude"])
+            for c in membres
+        )
 
-    # 6. Consolidation des demandes et des quantités.
-    for identifiant, membres in groupes.items():
-
-        produits = {}
-        ids_demandes = set()
-        nombre_demandes = 0
-
-        for commerce in membres:
-
-            for demande in commerce["demandes"]:
-
-                ids_demandes.add(demande.id)
-                nombre_demandes += 1
-
-                for ligne in demande.lignes.all():
-
-                    produit_id = ligne.produit_id
-
-                    if produit_id not in produits:
-                        produits[produit_id] = {
-                            "produit_id": produit_id,
-                            "produit_nom": ligne.produit.nom,
-                            "quantite_totale": 0.0,
-                            "nombre_demandes": 0,
-                            "_demandes": set(),
-                        }
-
-                    produit = produits[produit_id]
-
-                    produit["quantite_totale"] += float(
-                        ligne.quantite_demandee
-                    )
-
-                    produit["_demandes"].add(demande.id)
-
-        liste_produits = []
-
-        for produit in produits.values():
-            produit["nombre_demandes"] = len(
-                produit["_demandes"]
-            )
-            del produit["_demandes"]
-
-            liste_produits.append(produit)
-
-        # Centre approximatif du groupe.
-        latitude_centre = sum(
-            c["latitude"] for c in membres
-        ) / len(membres)
-
-        longitude_centre = sum(
-            c["longitude"] for c in membres
-        ) / len(membres)
-
-        resultat.append({
-            "id": identifiant,
-            "isole": identifiant.startswith("ISOLÉ-"),
+        groupes.append({
+            "id": cle,
+            "isole": cle.startswith("ISOLE-"),
             "nombre_commerces": len(membres),
-            "nombre_demandes": len(ids_demandes),
+            "nombre_demandes": len(demandes_groupe),
             "latitude_centre": latitude_centre,
             "longitude_centre": longitude_centre,
-
+            "etendue_km": round(etendue_km, 3),
             "commerces": [
                 {
                     "id": c["id"],
                     "nom": c["nom"],
                     "adresse": c["adresse"],
+                    "gouvernorat": c["gouvernorat"],
                     "latitude": c["latitude"],
                     "longitude": c["longitude"],
                     "nombre_demandes": len(c["demandes"]),
+                    "produits": _consolider_produits(c["demandes"]),
                 }
-                for c in membres
+                for c in sorted(membres, key=lambda c: c["nom"])
             ],
-
-            "produits": liste_produits,
+            "produits": _consolider_produits(demandes_groupe),
         })
 
-    return {
-        "rayon_km": rayon_km,
-        "min_commerces": min_commerces,
-        "nombre_groupes": sum(
-            not g["isole"] for g in resultat
-        ),
-        "nombre_commerces": len(liste_commerces),
-        "nombre_demandes": sum(
-            g["nombre_demandes"] for g in resultat
-        ),
-        "groupes": resultat,
-    }
+    # 4. Priorité : les vrais groupes d'abord (plus de demandes, puis plus de
+    #    commerces), puis les isolés. Numérotation dans cet ordre.
+    groupes.sort(key=lambda g: (g["isole"], -g["nombre_demandes"], -g["nombre_commerces"], g["id"]))
+    numero = 0
+    for g in groupes:
+        if g["isole"]:
+            g["numero"] = None
+        else:
+            numero += 1
+            g["numero"] = numero
+
+    reponse.update({
+        "nombre_groupes": numero,
+        "nombre_isoles": sum(g["isole"] for g in groupes),
+        "nombre_demandes": sum(g["nombre_demandes"] for g in groupes),
+        "groupes": groupes,
+    })
+    return reponse

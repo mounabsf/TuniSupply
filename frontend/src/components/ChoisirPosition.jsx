@@ -1,4 +1,4 @@
-import { useState } from "react";
+
 import { MapContainer, TileLayer, CircleMarker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -10,7 +10,7 @@ function Clic({ onChange }) {
 }
 
 export default function ChoisirPosition({ latitude, longitude, onChange }) {
-  const aPosition = latitude && longitude;
+  const aPosition = latitude != null && longitude != null;
 
   const utiliserGPS = () =>
     navigator.geolocation.getCurrentPosition(

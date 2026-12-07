@@ -21,12 +21,15 @@ DONNEES = [
         titre="Regrouper les demandes similaires ou géographiquement proches",
         objectif="Consolider les commandes d'une même zone pour organiser une seule tournée "
                  "de livraison au lieu de plusieurs livraisons isolées.",
-        description="Algorithme de tri spatial pour consolider les commandes par zone (ex. Cité El Khadra).",
+        description="Algorithme DBSCAN (distance de Haversine) qui réunit les commerces voisins "
+                    "et additionne leurs quantités par produit.",
         composant="REGROUPEMENT", statut="ACTIVE",
         etapes=[
-            "Seules les demandes en attente sont prises en compte.",
-            "Les lignes sont regroupées par zone puis par produit.",
-            "Les quantités sont additionnées et le nombre de demandes est indiqué.",
+            "Seules les demandes en attente dont le commerce est localisé sont prises en compte.",
+            "DBSCAN réunit les commerces situés à moins du rayon choisi les uns des autres.",
+            "Un groupe doit compter au moins le nombre minimal de commerces ; sinon le commerce reste isolé.",
+            "Pour chaque groupe, les quantités sont additionnées par produit.",
+            "Les groupes sont classés par nombre de demandes : le premier est livré en priorité.",
         ],
     ),
 ]

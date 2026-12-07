@@ -1,48 +1,67 @@
-import { useEffect } from "react";
-import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from "react-leaflet";
+import { Fragment, useEffect, useMemo } from "react";
+import {
+  MapContainer, TileLayer, CircleMarker, Circle, Polyline, Popup, Tooltip, useMap,
+} from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import { couleurGroupe } from "./couleursGroupes.js";
 
-export const COULEURS = ["#16a34a", "#2563eb", "#dc2626", "#9333ea", "#ea580c", "#0891b2", "#ca8a04"];
+const fmt = (n) => Number(n).toLocaleString("fr-FR");
 
-/* Ajuste automatiquement le zoom pour voir tous les commerces */
-function Ajuster({ points }) {
+/* Recadre la carte uniquement quand l'ensemble des points change (pas à chaque rendu) */
+function Ajuster({ points, focus }) {
   const map = useMap();
+  const cle = JSON.stringify(points);
+
   useEffect(() => {
     if (points.length === 0) return;
-    map.fitBounds(points, { padding: [40, 40], maxZoom: 13 });
-  }, [points, map]);
+    if (points.length === 1) map.setView(points[0], 14);
+    else map.fitBounds(points, { padding: [40, 40], maxZoom: 15 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cle, map]);
+
+  useEffect(() => {
+    if (!focus || focus.length === 0) return;
+    if (focus.length === 1) map.setView(focus[0], 15);
+    else map.fitBounds(focus, { padding: [60, 60], maxZoom: 16 });
+  }, [focus, map]);
+
   return null;
 }
 
-export default function CarteRegroupement({ groupes = [], rayonKm = 2 }) {
-  const points = groupes.flatMap((g) =>
-    g.commerces.map((c) => [c.latitude, c.longitude])
+export default function CarteRegroupement({ groupes = [], tournee = null, focusId = null, hauteur = 480 }) {
+  const points = useMemo(
+    () => groupes.flatMap((g) => g.commerces.map((c) => [c.latitude, c.longitude])),
+    [groupes],
   );
 
-  let indexGroupe = 0;
+  const focus = useMemo(() => {
+    const g = groupes.find((x) => x.id === focusId);
+    return g ? g.commerces.map((c) => [c.latitude, c.longitude]) : null;
+  }, [groupes, focusId]);
 
   return (
-    <MapContainer
-      center={[34.0, 9.5]}
-      zoom={6}
-      style={{ height: "480px", width: "100%" }}
-    >
+    <MapContainer center={[34.0, 9.5]} zoom={6} scrollWheelZoom
+      style={{ height: `${hauteur}px`, width: "100%" }}>
       <TileLayer
-        attribution="&copy; OpenStreetMap"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-      <Ajuster points={points} />
+      <Ajuster points={points} focus={focus} />
 
       {groupes.map((g) => {
-        const couleur = g.isole ? "#94a3b8" : COULEURS[indexGroupe++ % COULEURS.length];
-
+        const couleur = couleurGroupe(g);
+        const actif = focusId === g.id;
         return (
-          <div key={g.id}>
+          <Fragment key={g.id}>
+            {/* Zone réelle couverte par le groupe (+ 300 m de marge visuelle) */}
             {!g.isole && (
               <Circle
                 center={[g.latitude_centre, g.longitude_centre]}
-                radius={rayonKm * 1000}
-                pathOptions={{ color: couleur, fillColor: couleur, fillOpacity: 0.08 }}
+                radius={(g.etendue_km ?? 0) * 1000 + 300}
+                pathOptions={{
+                  color: couleur, fillColor: couleur,
+                  fillOpacity: actif ? 0.18 : 0.08, weight: actif ? 3 : 2, dashArray: "6 6",
+                }}
               />
             )}
 
@@ -50,25 +69,53 @@ export default function CarteRegroupement({ groupes = [], rayonKm = 2 }) {
               <CircleMarker
                 key={c.id}
                 center={[c.latitude, c.longitude]}
-                radius={9}
+                radius={g.isole ? 8 : 10}
                 pathOptions={{ color: "#fff", weight: 2, fillColor: couleur, fillOpacity: 1 }}
               >
+                <Tooltip direction="top" offset={[0, -8]}>
+                  {g.isole ? c.nom : `Groupe ${g.numero} · ${c.nom}`}
+                </Tooltip>
                 <Popup>
-                  <b>{c.nom}</b><br />
-                  {c.adresse}<br />
-                  {g.isole ? "Commerce isolé" : `${g.nombre_commerces} commerces dans ce groupe`}
-                  <hr />
-                  {g.produits.map((p) => (
-                    <div key={p.produit_id}>
-                      {p.produit_nom} : {Number(p.quantite_totale)}
+                  <div style={{ minWidth: 180 }}>
+                    <b>{c.nom}</b>
+                    {c.adresse && <div style={{ color: "#64748b" }}>{c.adresse}</div>}
+                    <div style={{ marginTop: 4, fontWeight: 600, color: couleur }}>
+                      {g.isole
+                        ? "Commerce isolé : livraison séparée"
+                        : `Groupe ${g.numero} · ${g.nombre_commerces} commerces`}
                     </div>
-                  ))}
+                    <hr style={{ margin: "6px 0" }} />
+                    <div style={{ fontSize: 12, color: "#64748b" }}>
+                      {c.nombre_demandes} demande(s) en attente
+                    </div>
+                    {(c.produits || []).map((p) => (
+                      <div key={p.produit_id} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                        <span>{p.produit_nom}</span><b>{fmt(p.quantite_totale)}</b>
+                      </div>
+                    ))}
+                  </div>
                 </Popup>
               </CircleMarker>
             ))}
-          </div>
+          </Fragment>
         );
       })}
+
+      {/* Tournée planifiée : trajet + numéro de passage */}
+      {tournee && tournee.ordre.length > 1 && (
+        <Polyline
+          positions={tournee.ordre.map((c) => [c.latitude, c.longitude])}
+          pathOptions={{ color: "#3b2417", weight: 4, opacity: 0.85, dashArray: "10 8" }}
+        />
+      )}
+      {tournee && tournee.ordre.map((c, i) => (
+        <CircleMarker key={`etape-${c.id}`} center={[c.latitude, c.longitude]} radius={0}
+          pathOptions={{ opacity: 0 }}>
+          <Tooltip permanent direction="right" offset={[10, 0]}>
+            <b>{i + 1}</b>
+          </Tooltip>
+        </CircleMarker>
+      ))}
     </MapContainer>
   );
 }

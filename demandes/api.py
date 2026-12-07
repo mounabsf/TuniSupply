@@ -6,8 +6,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .models import Commerce, DemandeAllocation, LigneDemande, Produit, StatutDemande
-from .serializers import CommerceSerializer, DemandeSerializer, ProduitSerializer
-from rest_framework.response import Response
+from .serializers import CommercePositionSerializer, CommerceSerializer, DemandeSerializer, ProduitSerializer
 from rest_framework import status
 
 from .services import regrouper_demandes_geographiquement
@@ -62,6 +61,15 @@ class CommerceViewSet(viewsets.ReadOnlyModelViewSet):
     authentication_classes = []
     permission_classes = [AllowAny]
 
+    @action(detail=True, methods=["patch"])
+    def position(self, request, pk=None):
+        """Enregistre la position GPS du commerce (utilisée par le regroupement)."""
+        commerce = self.get_object()
+        serializer = CommercePositionSerializer(commerce, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(self.get_serializer(commerce).data)
+
 
 @api_view(["GET"])
 @authentication_classes([])
@@ -70,13 +78,9 @@ def regroupement(request):
     try:
         rayon = float(request.query_params.get("rayon_km", 2))
         minimum = int(request.query_params.get("min_commerces", 3))
-        resultat = regrouper_demandes_geographiquement(
-            rayon_km=rayon,
-            min_commerces=minimum
-        )
-        return Response(resultat)
+        return Response(regrouper_demandes_geographiquement(rayon_km=rayon, min_commerces=minimum))
     except (ValueError, TypeError) as erreur:
-        return Response(
-            {"erreur": str(erreur)},
-            status=status.HTTP_400_BAD_REQUEST
-        )
+        message = str(erreur)
+        if "could not convert" in message or "invalid literal" in message:
+            message = "Paramètres invalides : rayon_km et min_commerces doivent être des nombres."
+        return Response({"erreur": message}, status=status.HTTP_400_BAD_REQUEST)

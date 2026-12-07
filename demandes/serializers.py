@@ -28,6 +28,29 @@ class CommerceSerializer(serializers.ModelSerializer):
             "longitude",
         ]
 
+class CommercePositionSerializer(serializers.ModelSerializer):
+    """Mise à jour de la position GPS d'un commerce (les deux champs sont obligatoires)."""
+
+    latitude = serializers.DecimalField(max_digits=9, decimal_places=6,
+                                        min_value=-90, max_value=90, coerce_to_string=False)
+    longitude = serializers.DecimalField(max_digits=9, decimal_places=6,
+                                         min_value=-180, max_value=180, coerce_to_string=False)
+
+    class Meta:
+        model = Commerce
+        fields = ["latitude", "longitude"]
+
+    def to_internal_value(self, data):
+        # Le navigateur envoie souvent plus de 6 décimales : on arrondit.
+        data = dict(data)
+        for champ in ("latitude", "longitude"):
+            try:
+                data[champ] = round(float(data[champ]), 6)
+            except (KeyError, TypeError, ValueError):
+                pass
+        return super().to_internal_value(data)
+
+
 class LigneSerializer(serializers.ModelSerializer):
     produit_nom = serializers.CharField(source="produit.nom", read_only=True)
 
