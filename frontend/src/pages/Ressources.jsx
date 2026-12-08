@@ -1,9 +1,25 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AlertTriangle, Check, Clock, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  Clock,
+  Info,
+  Package,
+  Pencil,
+  Plus,
+  Printer,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Warehouse,
+} from "lucide-react";
 import { api } from "../api.js";
-import RessourcesDisponibles from "./RessourcesDisponibles.jsx";
 
 const ETATS = [
   ["", "Tous"],
@@ -158,7 +174,7 @@ function SectionTitre({ titre, description, action }) {
   );
 }
 
-function GestionRessources() {
+export default function GestionRessources() {
   const location = useLocation();
   const navigate = useNavigate();
 
