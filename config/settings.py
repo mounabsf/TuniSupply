@@ -88,7 +88,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        # Keep the existing database as the default, but allow a complete
+        # demo/production database to be selected without changing code.
+        # Example (PowerShell):
+        #   $env:DATABASE_PATH = 'D:\path\to\realdatabase.sqlite3'
+        'NAME': os.getenv('DATABASE_PATH', BASE_DIR / 'db.sqlite3'),
     }
 }
 

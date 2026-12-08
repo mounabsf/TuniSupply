@@ -1,256 +1,491 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { AlertTriangle, Check, Clock, Download, Gauge, Plus, RefreshCw } from "lucide-react";
-import { api } from "../api.js";
-import { NIVEAUX, ORDRE, fmtNombre } from "../niveaux.js";
-import { telechargerCsv } from "../exportCsv.js";
 
-// Jauge : stock utilisable (transparent), stock dans 30 jours (plein) et seuil critique (trait noir)
-function Jauge({ alerte }) {
-  const { seuil_critique: seuil, stock_utilisable: u, stock_projete: p, niveau } = alerte;
-  const max = Math.max(seuil * 2, u, 1);
-  const pct = (v) => Math.min(100, (v / max) * 100);
-  const couleur = NIVEAUX[niveau].barre;
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  Gauge,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+} from "lucide-react";
+import { api } from "../api";
+import { NIVEAUX, fmtNombre } from "../niveaux";
+import { telechargerCsv } from "../exportCsv";
+
+const normaliserListe = (data, cles = []) => {
+  if (Array.isArray(data)) return data;
+  for (const cle of cles) {
+    if (Array.isArray(data?.[cle])) return data[cle];
+  }
+  return [];
+};
+
+const debutTexte = (value) => String(value ?? "").trim().toLowerCase();
+
+const creerLienNouveauLot = (lot, centreId) => {
+  const params = new URLSearchParams();
+
+  if (centreId) params.set("centre", centreId);
+  if (lot?.id_lot) params.set("id_lot", lot.id_lot);
+  if (lot?.type_ressource) params.set("type_ressource", lot.type_ressource);
+  if (lot?.quantite != null) {
+    params.set("quantite_totale_lot", String(lot.quantite));
+  }
+
+  return `/ressources/nouveau?${params.toString()}`;
+};
+
+const niveauLabel = (niveau) => {
+  const valeur = String(niveau ?? "").toUpperCase();
+  return (NIVEAUX?.[valeur]?.label ?? valeur) || "Non défini";
+};
+
+const niveauStyle = (niveau) => {
+  const valeur = String(niveau ?? "").toUpperCase();
+  const styles = {
+    FAIBLE: "bg-amber-50 text-amber-800 border-amber-200",
+    MOYENNE: "bg-orange-50 text-orange-800 border-orange-200",
+    ELEVEE: "bg-red-50 text-red-800 border-red-200",
+    CRITIQUE: "bg-red-100 text-red-900 border-red-300",
+  };
+  return styles[valeur] ?? "bg-stone-100 text-stone-700 border-stone-200";
+};
+
+function BarreNiveau({ valeur }) {
+  const pourcentage = Math.max(0, Math.min(100, Number(valeur) || 0));
 
   return (
-    <div className="mt-5">
-      <div className="relative h-4 rounded-full bg-slate-200">
-        <div className={`absolute inset-y-0 left-0 rounded-full opacity-40 ${couleur}`} style={{ width: `${pct(u)}%` }} />
-        <div className={`absolute inset-y-0 left-0 rounded-full ${couleur}`} style={{ width: `${pct(p)}%` }} />
-        <div className="absolute -bottom-1 -top-1 w-0.5 rounded bg-slate-800" style={{ left: `${pct(seuil)}%` }} />
-      </div>
-      <div className="relative mt-2 h-4 text-xs font-semibold text-slate-500">
-        <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${pct(seuil)}%` }}>
-          Seuil critique · {fmtNombre(seuil)}
-        </span>
-      </div>
+    <div
+      className="h-2.5 w-full overflow-hidden rounded-full bg-stone-100"
+      role="progressbar"
+      aria-label="Stock utilisable par rapport au seuil"
+      aria-valuenow={Math.round(pourcentage)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <div
+        className="h-full rounded-full bg-gradient-to-r from-orange-500 to-orange-700 transition-all duration-500"
+        style={{ width: `${pourcentage}%` }}
+      />
     </div>
   );
 }
 
-const Chiffre = ({ label, valeur, fort }) => (
-  <div className="rounded-2xl bg-slate-50 px-4 py-3">
-    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p>
-    <p className={`mt-0.5 text-lg font-extrabold ${fort ? "text-slate-800" : "text-slate-600"}`}>{fmtNombre(valeur)}</p>
-  </div>
-);
-
 export default function AlertesPenurie() {
-  const [data, setData] = useState(null);
+  const [alertes, setAlertes] = useState([]);
+  const [typesSansSeuil, setTypesSansSeuil] = useState([]);
+  const [lots, setLots] = useState([]);
+  const [centres, setCentres] = useState([]);
+  const [filtreNiveau, setFiltreNiveau] = useState("TOUS");
+  const [chargement, setChargement] = useState(true);
+  const [actualisation, setActualisation] = useState(false);
   const [erreur, setErreur] = useState("");
-  const [filtre, setFiltre] = useState("");
-  const [majA, setMajA] = useState(null);
 
-  const charger = useCallback(
-    () =>
-      api
-        .get("/ressources/alertes/")
-        .then((d) => {
-          setData(d);
-          setMajA(new Date());
-          setErreur("");
-        })
-        .catch(() => setErreur("Impossible de charger les alertes.")),
-    []
-  );
+  const charger = useCallback(async (silencieux = false) => {
+    if (silencieux) setActualisation(true);
+    else setChargement(true);
 
-  // Suivi en temps réel : rechargement automatique toutes les 10 secondes
+    setErreur("");
+
+    try {
+      const [alertesData, lotsData, centresData] = await Promise.all([
+        api.get("/ressources/alertes/"),
+        api.get("/ressources/lots/"),
+        api.get("/ressources/centres/"),
+      ]);
+
+      setAlertes(normaliserListe(alertesData, ["alertes", "results"]));
+      setTypesSansSeuil(
+        Array.isArray(alertesData)
+          ? []
+          : normaliserListe(alertesData, ["types_sans_seuil", "sans_seuil"])
+      );
+      setLots(normaliserListe(lotsData, ["results"]));
+      setCentres(normaliserListe(centresData, ["results"]));
+    } catch (e) {
+      setErreur(
+        e?.detail || e?.message || "Impossible de charger les alertes de pénurie."
+      );
+    } finally {
+      setChargement(false);
+      setActualisation(false);
+    }
+  }, []);
+
   useEffect(() => {
     charger();
-    const minuteur = setInterval(charger, 10000);
-    return () => clearInterval(minuteur);
+    const intervalle = setInterval(() => charger(true), 10000);
+    return () => clearInterval(intervalle);
   }, [charger]);
 
-  const alertes = data ? data.alertes.filter((a) => !filtre || a.niveau === filtre) : [];
-
-  // Exporte les alertes affichées (le filtre par niveau est respecté)
-  const exporter = () =>
-    telechargerCsv(
-      "alertes-penurie",
-      [
-        ["Type de ressource", (a) => a.type_ressource],
-        ["Niveau", (a) => a.niveau_label],
-        ["Nature", (a) => a.nature_label],
-        ["Stock enregistré", (a) => a.stock_enregistre],
-        ["Stock utilisable", (a) => a.stock_utilisable],
-        [`Stock dans ${data.horizon_jours} jours`, (a) => a.stock_projete],
-        ["Seuil critique", (a) => a.seuil_critique],
-        ["Répartition par centre", (a) => a.centres.map((c) => `${c.centre_nom} : ${c.quantite}`).join(" | ")],
-        ["Lots bientôt périmés", (a) => a.lots_a_risque.map((l) => `${l.id_lot} (J-${l.jours_restants})`).join(" | ")],
-        ["Message", (a) => a.message],
-      ],
-      alertes
+  const alertesFiltrees = useMemo(() => {
+    if (filtreNiveau === "TOUS") return alertes;
+    return alertes.filter(
+      (alerte) => String(alerte.niveau ?? "").toUpperCase() === filtreNiveau
     );
+  }, [alertes, filtreNiveau]);
+
+  const compteurs = useMemo(() => {
+    const resultat = { CRITIQUE: 0, ELEVEE: 0, MOYENNE: 0, FAIBLE: 0 };
+
+    alertes.forEach((alerte) => {
+      const niveau = String(alerte.niveau ?? "").toUpperCase();
+      if (Object.hasOwn(resultat, niveau)) resultat[niveau] += 1;
+    });
+
+    return resultat;
+  }, [alertes]);
+
+  const trouverCentre = (nom) =>
+    centres.find((centre) => debutTexte(centre.nom) === debutTexte(nom));
+
+  const trouverLot = (lotAlerte) => {
+    const idLot = debutTexte(lotAlerte?.id_lot);
+    const centreNom = debutTexte(lotAlerte?.centre_nom);
+
+    return lots.find((lot) => {
+      if (debutTexte(lot.id_lot) !== idLot) return false;
+      if (!centreNom) return true;
+      return debutTexte(lot.centre_nom) === centreNom;
+    });
+  };
+
+  const lienLot = (lotAlerte, typeRessource) => {
+    const lotExistant = trouverLot(lotAlerte);
+
+    if (lotExistant?.id) {
+      return `/ressources/${lotExistant.id}/modifier`;
+    }
+
+    const centre = trouverCentre(lotAlerte?.centre_nom);
+    return creerLienNouveauLot(
+      { ...lotAlerte, type_ressource: typeRessource },
+      centre?.id
+    );
+  };
+
+  const exporter = () => {
+    const lignes = alertesFiltrees.map((alerte) => ({
+      Ressource: alerte.type_ressource ?? "",
+      Niveau: niveauLabel(alerte.niveau),
+      Nature: alerte.nature ?? "",
+      "Stock enregistré": alerte.stock_enregistre ?? "",
+      "Stock utilisable": alerte.stock_utilisable ?? "",
+      "Stock projeté": alerte.stock_projete ?? "",
+      Seuil: alerte.seuil ?? "",
+      Message: alerte.message ?? "",
+    }));
+
+    telechargerCsv(lignes, "alertes-penurie.csv");
+  };
+
+  if (chargement) {
+    return (
+      <div className="flex min-h-64 items-center justify-center gap-3 text-stone-500">
+        <RefreshCw className="h-5 w-5 animate-spin text-orange-700" />
+        Chargement des alertes...
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <main className="space-y-6">
+      <header className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-800">Alertes de <em>pénurie</em></h1>
-          <p className="text-slate-500">Suivi des stocks globaux, tous centres confondus, comparés aux seuils critiques.</p>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-orange-700">
+            Surveillance des stocks
+          </p>
+          <h1 className="mt-2 font-[Fraunces] text-3xl font-semibold tracking-tight text-stone-900">
+            Alertes de pénurie
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-500">
+            Suivi des ressources sous leur seuil, en tenant compte des lots
+            utilisables et des péremptions proches.
+          </p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <button onClick={charger} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-            <RefreshCw size={14} /> Actualiser
-          </button>
+
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={exporter}
-            disabled={!data || alertes.length === 0}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            disabled={!alertesFiltrees.length}
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 shadow-sm transition hover:border-orange-300 hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Download size={14} /> Exporter en CSV
+            <Download size={16} />
+            Exporter ({alertesFiltrees.length})
           </button>
-          <Link to="/ressources/seuils" className="btn-primary inline-flex items-center gap-2">
-            <Gauge size={18} /> Gérer les seuils
-          </Link>
+          <button
+            onClick={() => charger(true)}
+            disabled={actualisation}
+            className="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95 disabled:opacity-60"
+          >
+            <RefreshCw size={16} className={actualisation ? "animate-spin" : ""} />
+            Actualiser
+          </button>
         </div>
-      </div>
+      </header>
 
-      {erreur && <p className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-600">{erreur}</p>}
-      {!data && !erreur && <p className="mt-10 text-center text-slate-400">Chargement…</p>}
-
-      {data && (
-        <>
-          {/* ===== Résumé par niveau (cliquable pour filtrer) ===== */}
-          <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {ORDRE.map((niveau) => {
-              const n = NIVEAUX[niveau];
-              const actif = filtre === niveau;
-              return (
-                <button
-                  key={niveau}
-                  onClick={() => setFiltre(actif ? "" : niveau)}
-                  className={`card p-5 text-left ${actif ? "ring-2 ring-emerald-500" : ""}`}
-                >
-                  <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    <span className={`h-2.5 w-2.5 rounded-full ${n.point}`} /> {n.label}
-                  </p>
-                  <p className="mt-1 font-serif text-3xl font-bold text-slate-800">{data.resume[niveau]}</p>
-                  <p className="text-xs text-slate-400">alerte{data.resume[niveau] > 1 ? "s" : ""}</p>
-                </button>
-              );
-            })}
-          </div>
-
-          {majA && (
-            <p className="mt-3 flex items-center gap-2 text-xs text-slate-400">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-              Mise à jour automatique · dernière actualisation à {majA.toLocaleTimeString("fr-FR")}
-            </p>
-          )}
-
-          {/* ===== Types de ressource sans seuil : ils ne sont pas surveillés ===== */}
-          {data.types_sans_seuil.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-100 p-4 text-sm text-amber-700">
-              <p className="flex items-start gap-2">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                <span>
-                  <strong>{data.types_sans_seuil.length} type{data.types_sans_seuil.length > 1 ? "s" : ""} de ressource sans seuil</strong>,
-                  donc non surveillé{data.types_sans_seuil.length > 1 ? "s" : ""} : {data.types_sans_seuil.join(", ")}.
-                </span>
-              </p>
-              <Link to="/ressources/seuils" className="font-bold underline">Définir les seuils</Link>
-            </div>
-          )}
-
-          {/* ===== Liste des alertes ===== */}
-          <div className="mt-6 space-y-5">
-            {data.nb_seuils === 0 ? (
-              <div className="card p-10 text-center">
-                <p className="text-lg font-bold text-slate-800">Aucun seuil critique défini</p>
-                <p className="mt-1 text-slate-500">Sans seuil, aucune alerte ne peut être générée.</p>
-                <Link to="/ressources/seuils" className="btn-primary mt-5 inline-flex items-center gap-2">
-                  <Gauge size={18} /> Définir les seuils
-                </Link>
-              </div>
-            ) : data.alertes.length === 0 ? (
-              <div className="card flex items-center gap-4 p-8">
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700">
-                  <Check size={24} />
-                </span>
-                <div>
-                  <p className="text-lg font-bold text-slate-800">Aucune alerte de pénurie</p>
-                  <p className="text-slate-500">Tous les types de ressource surveillés sont bien au-dessus de leur seuil critique.</p>
-                </div>
-              </div>
-            ) : alertes.length === 0 ? (
-              <p className="p-10 text-center text-slate-400">Aucune alerte à ce niveau.</p>
-            ) : (
-              alertes.map((a) => {
-                const n = NIVEAUX[a.niveau];
-                return (
-                  <article key={a.type_ressource} className="card relative overflow-hidden p-6 pl-8">
-                    <span className={`absolute inset-y-0 left-0 w-2 ${n.barre}`} />
-
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className={`rounded-full px-3 py-1 text-xs font-bold ${n.badge}`}>{n.label}</span>
-                          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{a.nature_label}</span>
-                        </div>
-                        <h2 className="mt-3 text-2xl font-extrabold text-slate-800">{a.type_ressource}</h2>
-                      </div>
-                      <Link to="/ressources/nouveau" className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-                        <Plus size={14} /> Ajouter un lot
-                      </Link>
-                    </div>
-
-                    <p className="mt-2 text-slate-600">{a.message}</p>
-
-                    <Jauge alerte={a} />
-
-                    <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                      <Chiffre label="Stock enregistré" valeur={a.stock_enregistre} />
-                      <Chiffre label="Stock utilisable" valeur={a.stock_utilisable} fort />
-                      <Chiffre label={`Dans ${data.horizon_jours} jours`} valeur={a.stock_projete} fort />
-                      <Chiffre label="Seuil critique" valeur={a.seuil_critique} />
-                    </div>
-
-                    {a.centres.length > 0 && (
-                      <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Où est le stock</span>
-                        {a.centres.map((c) => (
-                          <span key={c.centre_nom} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                            {c.centre_nom} · {fmtNombre(c.quantite)}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {a.lots_a_risque.length > 0 && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Bientôt périmés</span>
-                        {a.lots_a_risque.map((l) => (
-                          <span key={l.id_lot} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
-                            <Clock size={12} />
-                            {l.id_lot} · {fmtNombre(l.quantite)} · {l.jours_restants === 0 ? "aujourd'hui" : `J-${l.jours_restants}`}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                );
-              })
-            )}
-          </div>
-
-          {/* ===== Méthode de calcul : transparente, sans IA ===== */}
-          <details className="card mt-8 p-6">
-            <summary className="cursor-pointer text-lg font-bold text-slate-800">Comment les alertes sont-elles calculées ?</summary>
-            <p className="mt-3 text-sm text-slate-500">
-              Ces alertes reposent sur des règles métier chiffrées et vérifiables, pas sur un modèle d'intelligence artificielle.
-            </p>
-            <ul className="mt-4 space-y-3">
-              {data.regles.map((r) => (
-                <li key={r.code} className="rounded-2xl bg-slate-50 p-4">
-                  <p className="font-bold text-slate-800">{r.titre}</p>
-                  <p className="mt-1 text-sm text-slate-600">{r.description}</p>
-                </li>
-              ))}
-            </ul>
-          </details>
-        </>
+      {erreur && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          {erreur}
+        </div>
       )}
-    </div>
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ["CRITIQUE", "Critiques", "from-red-500 to-red-700", "border-red-200"],
+          ["ELEVEE", "Élevées", "from-orange-500 to-orange-700", "border-orange-200"],
+          ["MOYENNE", "Moyennes", "from-amber-400 to-amber-600", "border-amber-200"],
+          ["FAIBLE", "Faibles", "from-stone-400 to-stone-600", "border-stone-200"],
+        ].map(([niveau, label, gradient, bordure]) => (
+          <button
+            key={niveau}
+            onClick={() =>
+              setFiltreNiveau(filtreNiveau === niveau ? "TOUS" : niveau)
+            }
+            aria-pressed={filtreNiveau === niveau}
+            className={`group relative overflow-hidden rounded-2xl border bg-white p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-md ${bordure} ${
+              filtreNiveau === niveau ? "ring-2 ring-orange-400 ring-offset-2" : ""
+            }`}
+          >
+            <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${gradient}`} />
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-stone-500">{label}</span>
+              <ShieldAlert className="h-5 w-5 text-stone-400 transition group-hover:text-orange-700" />
+            </div>
+            <p className="mt-3 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
+              {compteurs[niveau]}
+            </p>
+            <p className="mt-1 text-xs text-stone-400">
+              {filtreNiveau === niveau ? "Filtre actif · Cliquer pour retirer" : "Cliquer pour filtrer"}
+            </p>
+          </button>
+        ))}
+      </section>
+
+      <section className="flex flex-col justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
+        <div>
+          <h2 className="font-semibold text-stone-900">Alertes détectées</h2>
+          <p className="mt-1 text-sm text-stone-500">
+            {alertesFiltrees.length} résultat(s)
+            {filtreNiveau !== "TOUS" ? ` · Niveau ${niveauLabel(filtreNiveau)}` : ""}
+          </p>
+        </div>
+
+        <select
+          value={filtreNiveau}
+          onChange={(e) => setFiltreNiveau(e.target.value)}
+          className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm text-stone-800 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-100 sm:w-56"
+          aria-label="Filtrer les alertes par niveau"
+        >
+          <option value="TOUS">Tous les niveaux</option>
+          <option value="CRITIQUE">Critique</option>
+          <option value="ELEVEE">Élevée</option>
+          <option value="MOYENNE">Moyenne</option>
+          <option value="FAIBLE">Faible</option>
+        </select>
+      </section>
+
+      {alertesFiltrees.length === 0 ? (
+        <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center">
+          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-700" />
+          <h2 className="mt-3 text-lg font-semibold text-emerald-900">
+            Aucune alerte pour ce filtre
+          </h2>
+          <p className="mt-1 text-sm text-emerald-800">
+            Les ressources correspondant à ce niveau ne présentent pas d'alerte détectée.
+          </p>
+          {filtreNiveau !== "TOUS" && (
+            <button
+              onClick={() => setFiltreNiveau("TOUS")}
+              className="mt-4 text-sm font-semibold text-emerald-900 underline underline-offset-4"
+            >
+              Afficher tous les niveaux
+            </button>
+          )}
+        </section>
+      ) : (
+        <section className="space-y-4">
+          {alertesFiltrees.map((alerte, index) => {
+            const stock = Number(alerte.stock_utilisable ?? 0);
+            const seuil = Number(alerte.seuil ?? 0);
+
+            const ratio = seuil > 0
+              ? Math.max(0, Math.min(100, (stock / seuil) * 100))
+              : 0;
+            const lotsARisque = Array.isArray(alerte.lots_a_risque)
+              ? alerte.lots_a_risque
+              : [];
+
+            return (
+              <article
+                key={`${alerte.type_ressource}-${index}`}
+                className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition hover:shadow-md"
+              >
+                <div className="flex flex-col justify-between gap-3 border-b border-stone-100 bg-gradient-to-r from-orange-50/70 to-white p-5 sm:flex-row sm:items-start">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg font-semibold text-stone-900">
+                        {alerte.type_ressource || "Ressource non précisée"}
+                      </h3>
+                      <span className={`rounded-full border px-3 py-1 text-xs font-bold ${niveauStyle(alerte.niveau)}`}>
+                        {niveauLabel(alerte.niveau)}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-stone-600">
+                      {alerte.message || "Une situation de pénurie a été détectée."}
+                    </p>
+                    {alerte.nature && (
+                      <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-stone-400">
+                        {String(alerte.nature).replaceAll("_", " ")}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2 self-start rounded-xl border border-orange-200 bg-white px-3 py-2 text-sm font-semibold text-orange-800 shadow-sm">
+                    <AlertTriangle size={16} />
+                    Seuil : {fmtNombre(seuil)}
+                  </div>
+                </div>
+
+                <div className="grid gap-5 p-5 md:grid-cols-3">
+                  <div className="rounded-xl bg-stone-50 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-stone-400">Stock utilisable</p>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums text-stone-900">{fmtNombre(stock)}</p>
+                    <div className="mt-3">
+                      <BarreNiveau valeur={ratio} />
+                    </div>
+                    <p className="mt-2 text-xs font-medium text-stone-500">
+                      {seuil > 0 ? `${ratio.toFixed(0)} % du seuil` : "Aucun seuil défini"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-stone-50 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-stone-400">Stock enregistré</p>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums text-stone-900">
+                      {fmtNombre(alerte.stock_enregistre ?? 0)}
+                    </p>
+                    <p className="mt-2 text-xs text-stone-500">Quantité totale enregistrée dans les lots</p>
+                  </div>
+
+                  <div className="rounded-xl bg-stone-50 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-stone-400">Stock projeté</p>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums text-stone-900">
+                      {fmtNombre(alerte.stock_projete ?? stock)}
+                    </p>
+                    <p className="mt-2 text-xs text-stone-500">Projection tenant compte des lots à risque</p>
+                  </div>
+                </div>
+
+                {Array.isArray(alerte.quantites_par_centre) && alerte.quantites_par_centre.length > 0 && (
+                  <div className="border-t border-stone-100 px-5 py-4">
+                    <h4 className="mb-3 text-sm font-semibold text-stone-800">Répartition par centre</h4>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {alerte.quantites_par_centre.map((centre, i) => (
+                        <div key={`${centre.centre_nom}-${i}`} className="flex items-center justify-between gap-3 rounded-xl border border-stone-100 bg-stone-50 px-3 py-3 text-sm transition hover:border-orange-200 hover:bg-orange-50/50">
+                          <span className="text-stone-600">{centre.centre_nom || "Centre"}</span>
+                          <strong className="tabular-nums text-stone-900">{fmtNombre(centre.quantite ?? 0)}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="border-t border-stone-100 px-5 py-4">
+                  <div className="mb-3 flex items-center gap-2">
+                    <Clock size={16} className="text-orange-700" />
+                    <h4 className="text-sm font-semibold text-stone-800">Lots à risque</h4>
+                    <span className="ml-auto rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-500">
+                      {lotsARisque.length}
+                    </span>
+                  </div>
+
+                  {lotsARisque.length === 0 ? (
+                    <p className="text-sm text-stone-500">Aucun lot à risque détaillé pour cette alerte.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {lotsARisque.map((lot, i) => (
+                        <div key={`${lot.id_lot}-${lot.centre_nom}-${i}`} className="flex flex-col justify-between gap-3 rounded-xl border border-stone-100 p-3 transition hover:border-orange-200 hover:bg-orange-50/40 sm:flex-row sm:items-center">
+                          <div>
+                            <p className="font-semibold text-stone-800">{lot.id_lot || "Lot sans référence"}</p>
+                            <p className="mt-1 text-xs text-stone-500">
+                              {lot.centre_nom || "Centre non précisé"} · {fmtNombre(lot.quantite ?? 0)}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="rounded-full bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-800">
+                              {Number(lot.jours_restants) <= 0 ? "Périmé" : `${lot.jours_restants} jour(s) restant(s)`}
+                            </span>
+                            <Link
+                              to={lienLot(lot, alerte.type_ressource)}
+                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-orange-800 transition hover:bg-orange-100"
+                            >
+                              Voir le lot <ExternalLink size={14} />
+                            </Link>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      {typesSansSeuil.length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
+          <div className="flex items-start gap-3">
+            <Gauge className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" />
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold text-amber-950">Ressources sans seuil configuré</h2>
+              <p className="mt-1 text-sm text-amber-900">
+                Ces ressources ne peuvent pas être comparées à un seuil de stock tant qu'aucun seuil n'est défini.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {typesSansSeuil.map((type, index) => {
+                  const nom = typeof type === "string"
+                    ? type
+                    : type.type_ressource ?? type.nom ?? "Ressource";
+                  return (
+                    <span key={`${nom}-${index}`} className="rounded-full border border-amber-200 bg-white px-3 py-1.5 text-xs font-medium text-amber-900">
+                      {nom}
+                    </span>
+                  );
+                })}
+              </div>
+              <Link to="/ressources/seuils" className="mt-4 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-amber-950 transition hover:bg-amber-100">
+                <Plus size={15} /> Configurer les seuils
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="rounded-2xl border border-stone-200 bg-stone-50 p-5">
+        <h2 className="font-semibold text-stone-900">Comment les alertes sont calculées</h2>
+        <div className="mt-4 grid gap-4 text-sm text-stone-600 md:grid-cols-3">
+          <div className="rounded-xl bg-white p-4">
+            <p className="font-semibold text-stone-800">1. Stock utilisable</p>
+            <p className="mt-1 leading-6">Les quantités des lots conformes et non périmés sont prises en compte.</p>
+          </div>
+          <div className="rounded-xl bg-white p-4">
+            <p className="font-semibold text-stone-800">2. Stock projeté</p>
+            <p className="mt-1 leading-6">Les lots arrivant à péremption dans l'horizon de projection sont pris en compte dans l'estimation.</p>
+          </div>
+          <div className="rounded-xl bg-white p-4">
+            <p className="font-semibold text-stone-800">3. Niveau d'alerte</p>
+            <p className="mt-1 leading-6">Le niveau est déterminé par les règles de calcul du module et le rapport entre le stock et le seuil configuré.</p>
+          </div>
+        </div>
+        <p className="mt-4 border-t border-stone-200 pt-3 text-xs text-stone-500">
+          Les niveaux sont des indicateurs internes calculés par l'application, et non une classification réglementaire.
+        </p>
+      </section>
+    </main>
   );
 }
