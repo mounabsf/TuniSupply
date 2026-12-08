@@ -5,12 +5,17 @@ from rest_framework import mixins, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from comptes.authentication import SessionAuthentication401
+from comptes.permissions import IsAdminRole
+
 from .models import Product, StockMovement
 from .serializers import ProductSerializer, StockMovementSerializer
 
 
 class ProductViewSet(viewsets.ModelViewSet):
     serializer_class = ProductSerializer
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [IsAdminRole]
     queryset = Product.objects.all()
 
     def get_queryset(self):
@@ -49,6 +54,8 @@ class StockMovementViewSet(
     viewsets.GenericViewSet,
 ):
     serializer_class = StockMovementSerializer
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [IsAdminRole]
     queryset = StockMovement.objects.select_related('product').all()
 
     def get_queryset(self):
@@ -60,6 +67,9 @@ class StockMovementViewSet(
 
 
 class DashboardView(APIView):
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [IsAdminRole]
+
     def get(self, request):
         products = Product.objects.filter(is_active=True)
         totals = products.aggregate(

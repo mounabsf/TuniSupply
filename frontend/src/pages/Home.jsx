@@ -17,6 +17,13 @@ const COULEUR_TYPE = {
   PRIX_ABUSIF: COULEURS.brique, STOCKAGE_EXCESSIF: COULEURS.dore,
   PRODUIT_PERIME: COULEURS.terracotta, AUTRE: COULEURS.sable,
 };
+const LIEN_DEMARRAGE = {
+  ADMIN: { to: "/demandes", label: "Gérer les demandes" },
+  COMMERCANT: { to: "/demandes", label: "Mes demandes" },
+  GROSSISTE: { to: "/demandes", label: "Traiter les demandes" },
+  LOGISTICIEN: { to: "/logistique", label: "Opérations logistiques" },
+  INSPECTEUR: { to: "/anomalies", label: "Consulter les signalements" },
+};
 
 // Cadre d'une carte-graphique : titre (+ icône du module) puis le graphique, rien d'autre.
 function Carte({ titre, module: m, className = "", children }) {
@@ -55,8 +62,43 @@ export default function Home() {
   const { user } = useAuth();
   const { d, erreur, charger } = useDashboard();
   const [produitsStock, setProduitsStock] = useState([]);
+  const [erreurStock, setErreurStock] = useState("");
   useEffect(() => {
-    api.get("/stock/products/").then(setProduitsStock).catch(() => {});
+    let active = true;
+    const chargerStock = user?.role === "ADMIN"
+      ? api.get("/stock/products/").then((produits) => produits.map((produit) => ({
+        name: produit.name,
+        quantity: Number(produit.quantity),
+        is_low_stock: produit.is_low_stock,
+      })))
+      : ["COMMERCANT", "INSPECTEUR"].includes(user?.role)
+        ? api.get("/stocks/").then((stocks) => stocks.map((stock) => ({
+          name: `${stock.commerce_nom} · ${stock.produit_nom}`,
+          quantity: Number(stock.quantite),
+          is_low_stock: stock.est_critique,
+        })))
+        : Promise.resolve([]);
+
+    chargerStock
+      .then((stocks) => {
+        if (!active) return;
+        setProduitsStock(stocks);
+        setErreurStock("");
+      })
+      .catch(() => {
+        if (active) setErreurStock("Impossible de charger les stocks.");
+      });
+    return () => { active = false; };
+  }, [user?.role]);
+  const [lots, setLots] = useState([]);
+  const [operations, setOperations] = useState([]);
+
+  // L'API peut renvoyer une liste directe ou { results: [...] } (pagination)
+  useEffect(() => {
+    const liste = (r) => (Array.isArray(r) ? r : r?.results ?? []);
+    // un rôle sans accès reçoit 403 : le graphique concerné reste simplement vide
+    api.get("/ressources/lots/").then((r) => setLots(liste(r))).catch(() => {});
+    api.get("/operations/").then((r) => setOperations(liste(r))).catch(() => {});
   }, []);
   if (erreur && !d) {
     return (
@@ -75,6 +117,7 @@ export default function Home() {
   }
 
   const dates = d.demandes_par_jour.map((j) => j.date);
+  const lienDemarrage = LIEN_DEMARRAGE[user?.role];
 
   // Le graphique de chaque module : ceux de l'app (demandes, anomalies, comptes) ou celui qu'un module
   // enregistre lui-même (premier graphique de sa section) ; sinon un aperçu « en développement ».
@@ -104,7 +147,9 @@ export default function Home() {
       const top = [...produitsStock].sort((a, b) => b.quantity - a.quantity).slice(0, 5);
       return (
         <Carte key={m.key} titre={m.title} module={m}>
-          {top.length ? (
+          {erreurStock ? (
+            <p role="alert" className="py-8 text-center text-sm text-rose-600">{erreurStock}</p>
+          ) : top.length ? (
             <Barres items={top.map((p) => ({
               label: p.name,
               value: p.quantity,
@@ -112,6 +157,49 @@ export default function Home() {
             }))} />
           ) : (
             <p className="py-8 text-center text-sm text-slate-400">Aucun produit en stock.</p>
+          )}
+        </Carte>
+      );
+    }
+        if (m.key === "ressources") {
+      // quantité totale par type de ressource (5 plus gros)
+      const parType = {};
+      lots.forEach((l) => {
+        parType[l.type_ressource] = (parType[l.type_ressource] || 0) + Number(l.quantite_totale_lot || 0);
+      });
+      const top = Object.entries(parType).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      return (
+        <Carte key={m.key} titre={m.title} module={m}>
+          {top.length ? (
+            <Barres items={top.map(([nom, q], k) => ({
+              label: nom,
+              value: Math.round(q),
+              color: [COULEURS.terracotta, COULEURS.dore, COULEURS.olive, COULEURS.chocolat, COULEURS.sable][k],
+            }))} />
+          ) : (
+            <p className="py-8 text-center text-sm text-slate-400">Aucun lot en réserve.</p>
+          )}
+        </Carte>
+      );
+    }
+
+    if (m.key === "logistique") {
+      const STATUTS = [
+        ["PLANIFIEE", "Planifiée", COULEURS.dore],
+        ["EN_COURS", "En cours", COULEURS.terracotta],
+        ["TERMINEE", "Terminée", COULEURS.olive],
+        ["ANNULEE", "Annulée", COULEURS.sable],
+      ];
+      return (
+        <Carte key={m.key} titre={m.title} module={m}>
+          {operations.length ? (
+            <Anneau legende="Opérations" centre="opérations"
+              parts={STATUTS.map(([code, label, color]) => ({
+                label, color,
+                value: operations.filter((o) => o.statut_livraison === code).length,
+              }))} />
+          ) : (
+            <p className="py-8 text-center text-sm text-slate-400">Aucune opération planifiée.</p>
           )}
         </Carte>
       );
@@ -143,16 +231,17 @@ export default function Home() {
           </h1>
 
           <p className="mt-4 text-emerald-50">
-            Demandes, stocks, anomalies, logistique et intelligence artificielle :
-            accédez à toutes les actions de la plateforme depuis cette page.
+            Accédez aux fonctionnalités de distribution correspondant à votre rôle.
           </p>
 
-          <Link
-            to="/demandes"
-            className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3 font-bold text-emerald-700 shadow-lg transition hover:-translate-y-0.5"
-          >
-            Commencer <ArrowRight size={18} />
-          </Link>
+          {lienDemarrage && (
+            <Link
+              to={lienDemarrage.to}
+              className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3 font-bold text-emerald-700 shadow-lg transition hover:-translate-y-0.5"
+            >
+              {lienDemarrage.label} <ArrowRight size={18} />
+            </Link>
+          )}
         </div>
       </section>
 

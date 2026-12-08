@@ -35,6 +35,11 @@ class ProfilTests(BaseCase):
         su = User.objects.create_superuser("root", "r@x.tn", PWD)
         self.assertEqual(role_de(su), Role.ADMIN)
 
+    def test_staff_est_toujours_admin(self):
+        self.marchand.is_staff = True
+        self.marchand.save(update_fields=["is_staff"])
+        self.assertEqual(role_de(self.marchand), Role.ADMIN)
+
 
 class ConnexionTests(BaseCase):
     def test_session_anonyme_et_cookie_csrf(self):

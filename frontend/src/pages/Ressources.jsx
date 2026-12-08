@@ -1,12 +1,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import {
-  AlertTriangle, Check, Clock, Pencil, Plus, RefreshCw, Trash2,
-  Package, Warehouse, TrendingDown, CalendarDays, ArrowRight,
-  Printer, Activity, Info, ChevronRight, ShieldCheck, CircleAlert,
-} from "lucide-react";
+import { AlertTriangle, Check, Clock, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../api.js";
+import RessourcesDisponibles from "./RessourcesDisponibles.jsx";
 
 const ETATS = [
   ["", "Tous"],
@@ -161,7 +158,7 @@ function SectionTitre({ titre, description, action }) {
   );
 }
 
-export default function Ressources() {
+function GestionRessources() {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -996,6 +993,7 @@ export default function Ressources() {
             </Link>
           }
         />
+        </section>
 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="flex flex-wrap gap-2">
@@ -1037,91 +1035,74 @@ export default function Ressources() {
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-3xl border border-stone-100 bg-white shadow-sm">
-          {lots.length === 0 ? (
-            <div className="p-12 text-center">
-              <Package className="mx-auto mb-3 text-stone-300" size={36} />
-              <p className="font-bold text-stone-600">Aucun lot à afficher</p>
-              <p className="mt-1 text-sm text-stone-400">
-                Ajoutez un lot ou modifiez les filtres sélectionnés.
-              </p>
-              <Link
-                to="/ressources/nouveau"
-                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-orange-700 px-4 py-2.5 text-sm font-bold text-white print:hidden"
-              >
-                <Plus size={16} /> Ajouter un lot
-              </Link>
-            </div>
-          ) : (
-            <table className="w-full min-w-[950px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-stone-100 bg-stone-50/70 text-[11px] uppercase tracking-wider text-stone-400">
-                  <th className="px-5 py-4 font-bold">Lot</th>
-                  <th className="px-5 py-4 font-bold">Ressource</th>
-                  <th className="px-5 py-4 font-bold">Centre</th>
-                  <th className="px-5 py-4 text-right font-bold">Quantité</th>
-                  <th className="px-5 py-4 text-right font-bold">Prix unitaire</th>
-                  <th className="px-5 py-4 font-bold">Péremption</th>
-                  <th className="px-5 py-4 font-bold">État</th>
-                  <th className="px-5 py-4 text-right font-bold print:hidden">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lots.map((l) => {
-                  const jours = joursAvantPeremption(l.date_peremption);
-                  const expireBientot = jours !== null && jours >= 0 && jours <= 30;
+      {majA && (
+        <p className="mt-3 flex items-center gap-2 text-xs text-slate-400">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+          Mise à jour automatique · dernière actualisation à {majA.toLocaleTimeString("fr-FR")}
+        </p>
+      )}
 
-                  return (
-                    <tr key={l.id} className="border-b border-stone-50 transition hover:bg-orange-50/30 last:border-0">
-                      <td className="px-5 py-4">
-                        <p className="font-extrabold text-stone-800">{l.id_lot}</p>
-                      </td>
-                      <td className="px-5 py-4 text-stone-600">{l.type_ressource}</td>
-                      <td className="px-5 py-4 text-stone-600">{l.centre_nom}</td>
-                      <td className="px-5 py-4 text-right font-bold text-stone-800">
-                        {fmtNombre(l.quantite_totale_lot)}
-                      </td>
-                      <td className="px-5 py-4 text-right text-stone-600">
-                        {fmtPrix(l.prix_achat_etat)}
-                      </td>
-                      <td className="px-5 py-4 text-stone-600">
-                        <p>{fmtDate(l.date_peremption)}</p>
-                        {expireBientot && (
-                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800">
-                            <Clock size={11} />
-                            {jours === 0 ? "Aujourd'hui" : `Dans ${jours} jour(s)`}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${BADGES[l.etat] || "bg-stone-100 text-stone-600"}`}>
-                          {l.etat_label || l.etat || "Inconnu"}
+      {erreur && <p className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-600">{erreur}</p>}
+
+      <div className="mt-4 overflow-x-auto rounded-3xl bg-white shadow-lg shadow-slate-200/60">
+        {lots.length === 0 ? (
+          <p className="p-10 text-center text-slate-400">Aucun lot pour le moment.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                <th className="px-5 py-4 font-semibold">Lot</th>
+                <th className="px-5 py-4 font-semibold">Type de ressource</th>
+                <th className="px-5 py-4 font-semibold">Centre</th>
+                <th className="px-5 py-4 text-right font-semibold">Quantité</th>
+                <th className="px-5 py-4 text-right font-semibold">Prix d'achat</th>
+                <th className="px-5 py-4 font-semibold">Péremption</th>
+                <th className="px-5 py-4 font-semibold">État</th>
+                <th className="px-5 py-4 text-right font-semibold">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lots.map((l) => {
+                const jours = joursAvantPeremption(l.date_peremption);
+                const expireBientot = jours !== null && jours >= 0 && jours < 30;
+                return (
+                  <tr key={l.id} className="border-b border-slate-100 last:border-0">
+                    <td className="px-5 py-4">
+                      <p className="font-bold text-slate-800">{l.id_lot}</p>
+                    </td>
+                    <td className="px-5 py-4 text-slate-700">{l.type_ressource}</td>
+                    <td className="px-5 py-4 text-slate-700">{l.centre_nom}</td>
+                    <td className="px-5 py-4 text-right font-semibold text-slate-800">{fmtNombre(l.quantite_totale_lot)}</td>
+                    <td className="px-5 py-4 text-right text-slate-700">{fmtPrix(l.prix_achat_etat)}</td>
+                    <td className="px-5 py-4 text-slate-700">
+                      <p>{fmtDate(l.date_peremption)}</p>
+                      {expireBientot && (
+                        <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-700">
+                          <Clock size={12} />
+                          Expire bientôt · {jours === 0 ? "aujourd'hui" : `J-${jours}`}
                         </span>
-                      </td>
-                      <td className="px-5 py-4 print:hidden">
-                        <div className="flex justify-end gap-2">
-                          <Link
-                            to={`/ressources/${l.id}/modifier`}
-                            className="inline-flex items-center gap-1 rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50"
-                          >
-                            <Pencil size={13} /> Modifier
-                          </Link>
-                          <button
-                            onClick={() => setASupprimer(l)}
-                            className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100"
-                          >
-                            <Trash2 size={13} /> Supprimer
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </section>
+                      )}
+                    </td>
+                    <td className="px-5 py-4">
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${BADGES[l.etat]}`}>{l.etat_label}</span>
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="flex justify-end gap-2">
+                        <Link to={`/ressources/${l.id}/modifier`} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                          <Pencil size={14} /> Modifier
+                        </Link>
+                        <button onClick={() => setASupprimer(l)} className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-3 py-1.5 text-sm font-semibold text-rose-600 hover:bg-rose-100">
+                          <Trash2 size={14} /> Supprimer
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
 
       {/* Confirmation suppression */}
       {aSupprimer && (

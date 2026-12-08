@@ -28,6 +28,7 @@ const CHAMPS = {
   telephone: "Téléphone",
   depot_rattachement: "Dépôt de rattachement",
   role: "Rôle",
+  quantites_ressources: "Quantités affectées par lot",
 };
 
 // Transforme une erreur de l'API (detail ou erreurs par champ) en liste de phrases.

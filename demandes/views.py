@@ -9,9 +9,34 @@ from django.urls import reverse_lazy
 from django.views.generic import ListView, DetailView, CreateView, UpdateView
 
 from .forms import DemandeForm, LigneFormSet
-from .models import DemandeAllocation, LigneDemande, StatutDemande
+from .models import Avancee, DemandeAllocation, LigneDemande, StatutDemande
 from .services import calculer_score
+from rest_framework import generics
+from .serializers import AvanceeMenuSerializer, AvanceeDetailSerializer
+from comptes.models import Role, role_de
+from rest_framework.permissions import IsAuthenticated
 
+class AvanceeMenuList(generics.ListAPIView):
+    """Liste pour le menu de gauche : uniquement les avancées visibles."""
+    serializer_class = AvanceeMenuSerializer
+    pagination_class = None
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if role_de(self.request.user) not in (Role.ADMIN, Role.GROSSISTE):
+            return Avancee.objects.none()
+        return Avancee.objects.filter(visible_menu=True)
+
+
+class AvanceeDetail(generics.RetrieveAPIView):
+    serializer_class = AvanceeDetailSerializer
+    lookup_field = "slug"
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if role_de(self.request.user) not in (Role.ADMIN, Role.GROSSISTE):
+            return Avancee.objects.none()
+        return Avancee.objects.prefetch_related("etapes")
 
 class DemandeListView(LoginRequiredMixin, ListView):
     template_name = "demandes/list.html"

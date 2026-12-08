@@ -312,6 +312,7 @@ export default function AlertesPenurie() {
           {alertesFiltrees.map((alerte, index) => {
             const stock = Number(alerte.stock_utilisable ?? 0);
             const seuil = Number(alerte.seuil ?? 0);
+
             const ratio = seuil > 0
               ? Math.max(0, Math.min(100, (stock / seuil) * 100))
               : 0;
