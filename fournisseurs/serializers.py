@@ -56,6 +56,12 @@ class StatutSerializer(serializers.Serializer):
     )
 
 
+class RecommandationParamsSerializer(serializers.Serializer):
+    zone = serializers.CharField()
+    quantite = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
+    limite = serializers.IntegerField(required=False, default=5, min_value=1, max_value=20)
+
+
 class LivraisonSerializer(serializers.ModelSerializer):
     id_lot = serializers.SerializerMethodField()
     centre_nom = serializers.SerializerMethodField()

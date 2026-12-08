@@ -80,8 +80,9 @@ actions: [
     actions: [
       { label: "Ajouter un lot", icon: PlusCircle, to: "/ressources/nouveau", roles: ["ADMIN", "LOGISTICIEN"] },
       { label: "Ressources en temps réel", icon: Warehouse, to: "/ressources", end: true },
-      { label: "Alertes de pénurie", icon: Bell },
-      { label: "Incohérences de volume", icon: ShieldAlert },
+      { label: "Seuils de pénurie", icon: Gauge, to: "/ressources/seuils", roles: ["ADMIN", "LOGISTICIEN"] },
+      { label: "Alertes de pénurie", icon: Bell, to: "/ressources/alertes", roles: ["ADMIN", "LOGISTICIEN"] },
+      { label: "Incohérences de volume", icon: ShieldAlert, to: "/ressources/incoherences", roles: ["ADMIN", "LOGISTICIEN"] },
     ],
   },
   {
@@ -117,6 +118,7 @@ actions: [
     actions: [
       { label: "Liste des fournisseurs", icon: Building2, to: "/fournisseurs", end: true },
       { label: "Ajouter un fournisseur", icon: UserPlus, to: "/fournisseurs/nouveau", roles: ["ADMIN", "LOGISTICIEN"] },
+      { label: "Trouver un grossiste", icon: Sparkles, to: "/fournisseurs/matching", roles: ["ADMIN", "LOGISTICIEN"] },
     ],
   },
   {

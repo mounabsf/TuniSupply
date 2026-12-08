@@ -27,6 +27,7 @@ urlpatterns = [
     path("api/", include("anomalies.api_urls")),
     path("api/", include("comptes.api_urls")),
     path("api/", include("dashboard.urls")),
+    path("api/", include("inventory.urls")),
     path("api/", include("logistique.api_urls")),
     path("api/", include("fournisseurs.urls")),
     path("api/stocks/", include("stocks.api_urls")),

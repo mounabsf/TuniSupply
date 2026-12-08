@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Archive, Building2, ClipboardList, Plus, RefreshCw } from "lucide-react";
+import { Archive, Building2, ClipboardList, Pencil, Plus, RefreshCw } from "lucide-react";
 import { api } from "../api.js";
 
 const STATUTS = {
@@ -22,14 +22,21 @@ const input = "rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm out
 export default function Fournisseurs() {
   const [fournisseurs, setFournisseurs] = useState([]);
   const [archives, setArchives] = useState(false);
+  const [filtreStatut, setFiltreStatut] = useState("");
   const [erreur, setErreur] = useState("");
   const [chargement, setChargement] = useState(true);
   const [actionId, setActionId] = useState(null);
 
+  const params = new URLSearchParams();
+  if (archives) params.set("archives", "true");
+  if (filtreStatut) params.set("statut", filtreStatut);
+  const query = params.toString();
+  const url = `/fournisseurs/${query ? `?${query}` : ""}`;
+
   const charger = useCallback(async () => {
     setChargement(true);
     try {
-      const liste = await api.get(`/fournisseurs/${archives ? "?archives=true" : ""}`);
+      const liste = await api.get(url);
       setFournisseurs(liste);
       setErreur("");
     } catch (err) {
@@ -37,11 +44,11 @@ export default function Fournisseurs() {
     } finally {
       setChargement(false);
     }
-  }, [archives]);
+  }, [url]);
 
   useEffect(() => {
     let actif = true;
-    api.get(`/fournisseurs/${archives ? "?archives=true" : ""}`)
+    api.get(url)
       .then((liste) => {
         if (!actif) return;
         setFournisseurs(liste);
@@ -54,14 +61,16 @@ export default function Fournisseurs() {
         if (actif) setChargement(false);
       });
     return () => { actif = false; };
-  }, [archives]);
+  }, [url]);
 
   const changerStatut = async (fournisseur, statut) => {
     setActionId(fournisseur.id);
     setErreur("");
     try {
       const maj = await api.put(`/fournisseurs/${fournisseur.id}/statut/`, { statut });
-      setFournisseurs((liste) => liste.map((item) => item.id === maj.id ? maj : item));
+      setFournisseurs((liste) => liste
+        .map((item) => item.id === maj.id ? maj : item)
+        .filter((item) => item.id !== maj.id || !filtreStatut || maj.statut === filtreStatut));
     } catch (err) {
       setErreur(err.detail || "Impossible de modifier le statut du fournisseur.");
     } finally {
@@ -83,6 +92,12 @@ export default function Fournisseurs() {
     }
   };
 
+  const filtrerParStatut = (nouveauFiltre) => {
+    if (nouveauFiltre === filtreStatut) return;
+    setChargement(true);
+    setFiltreStatut(nouveauFiltre);
+  };
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -96,17 +111,42 @@ export default function Fournisseurs() {
       </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setChargement(true);
-            setArchives((value) => !value);
-          }}
-          aria-pressed={archives}
-          className={`rounded-full px-4 py-2 text-sm font-semibold ${archives ? "bg-slate-700 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
-        >
-          {archives ? "Voir les fournisseurs actifs" : "Afficher les archives"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!archives && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer les fournisseurs par statut">
+              {[
+                ["", "Tous"],
+                ["ACTIF", "Actif"],
+                ["SUSPENDU", "Suspendu"],
+                ["SOUS_SURVEILLANCE", "Sous surveillance"],
+              ].map(([value, label]) => (
+                <button
+                  key={value || "tous"}
+                  type="button"
+                  aria-pressed={filtreStatut === value}
+                  onClick={() => filtrerParStatut(value)}
+                  className={`rounded-full px-4 py-2 text-sm font-semibold ${
+                    filtreStatut === value ? "bg-emerald-700 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setChargement(true);
+              setFiltreStatut("");
+              setArchives((value) => !value);
+            }}
+            aria-pressed={archives}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${archives ? "bg-slate-700 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
+          >
+            {archives ? "Voir les fournisseurs actifs" : "Afficher les archives"}
+          </button>
+        </div>
         <button onClick={charger} disabled={chargement} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
           <RefreshCw size={14} /> Actualiser
         </button>
@@ -119,7 +159,11 @@ export default function Fournisseurs() {
           <p className="p-10 text-center text-slate-400">Chargement des fournisseurs…</p>
         ) : fournisseurs.length === 0 ? (
           <p className="p-10 text-center text-slate-400">
-            {archives ? "Aucun fournisseur archivé." : "Aucun fournisseur enregistré pour le moment."}
+            {archives
+              ? "Aucun fournisseur archivé."
+              : filtreStatut
+                ? `Aucun fournisseur avec le statut « ${STATUTS[filtreStatut]} ».`
+                : "Aucun fournisseur enregistré pour le moment."}
           </p>
         ) : (
           <table className="w-full text-left text-sm">
@@ -165,6 +209,11 @@ export default function Fournisseurs() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-2">
+                      {!fournisseur.est_archive && (
+                        <Link to={`/fournisseurs/${fournisseur.id}/modifier`} aria-label={`Modifier ${fournisseur.nom}`} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                          <Pencil size={14} /> Modifier
+                        </Link>
+                      )}
                       <Link to={`/fournisseurs/${fournisseur.id}/livraisons`} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                         <ClipboardList size={14} /> Livraisons
                       </Link>

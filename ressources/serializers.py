@@ -6,13 +6,19 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from logistique.models import OperationRessource, StatutOperation
-from .models import CentreDistribution, RessourceSubventionnee
+from .models import CentreDistribution, RessourceSubventionnee, SeuilStock
 
 
 class CentreDistributionSerializer(serializers.ModelSerializer):
     class Meta:
         model = CentreDistribution
         fields = ["id", "nom", "adresse", "capacite_stockage"]
+
+
+class SeuilStockSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SeuilStock
+        fields = ["id", "type_ressource", "seuil_critique"]
 
 
 class RessourceSubventionneeSerializer(serializers.ModelSerializer):

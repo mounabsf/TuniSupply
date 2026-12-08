@@ -34,6 +34,10 @@ import Fournisseurs from "./pages/Fournisseurs.jsx";
 import FournisseurForm from "./pages/FournisseurForm.jsx";
 import FournisseurHistorique from "./pages/FournisseurHistorique.jsx";
 import FournisseurLivraisonForm from "./pages/FournisseurLivraisonForm.jsx";
+import MatchingGrossiste from "./pages/MatchingGrossiste.jsx";
+import AlertesPenurie from "./pages/AlertesPenurie.jsx";
+import IncoherencesVolume from "./pages/IncoherencesVolume.jsx";
+import SeuilsStock from "./pages/SeuilsStock.jsx";
 export default function App() {
   return (
     <Routes>
@@ -86,6 +90,9 @@ export default function App() {
         <Route element={<RequireAuth roles={["ADMIN", "LOGISTICIEN"]} />}>
           <Route path="/ressources/nouveau" element={<LotForm />} />
           <Route path="/ressources/:id/modifier" element={<LotForm />} />
+          <Route path="/ressources/seuils" element={<SeuilsStock />} />
+          <Route path="/ressources/alertes" element={<AlertesPenurie />} />
+          <Route path="/ressources/incoherences" element={<IncoherencesVolume />} />
         </Route>
         {/* ===== Module Anomalies & alertes ===== */}
         <Route element={<RequireAuth roles={["ADMIN", "INSPECTEUR", "COMMERCANT"]} />}>
@@ -114,6 +121,7 @@ export default function App() {
           <Route path="/fournisseurs/nouveau" element={<FournisseurForm />} />
           <Route path="/fournisseurs/:id/livraisons/nouvelle" element={<FournisseurLivraisonForm />} />
           <Route path="/fournisseurs/:id/livraisons" element={<FournisseurHistorique />} />
+          <Route path="/fournisseurs/matching" element={<MatchingGrossiste />} />
         </Route>
         {/* ===== Module Gestion des stocks (Yessin) ===== */}
         {/* ===== Module Stock interne ===== */}

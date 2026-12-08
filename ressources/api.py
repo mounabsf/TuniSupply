@@ -13,8 +13,9 @@ from comptes.authentication import SessionAuthentication401
 from comptes.models import Role, role_de
 from comptes.permissions import IsAdminOrLogistician
 from logistique.models import OperationRessource, StatutOperation
-from .models import CentreDistribution, EtatLot, RessourceSubventionnee
-from .serializers import CentreDistributionSerializer, RessourceSubventionneeSerializer
+from .models import CentreDistribution, EtatLot, RessourceSubventionnee, SeuilStock
+from .serializers import CentreDistributionSerializer, RessourceSubventionneeSerializer, SeuilStockSerializer
+from .analyse import CentreInfo, LotInfo, calculer_alertes_penurie, detecter_incoherences, resume_par_niveau
 
 
 class RessourcePermission(BasePermission):
@@ -142,3 +143,44 @@ class CentreDistributionViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = CentreDistributionSerializer
     authentication_classes = [SessionAuthentication401]
     permission_classes = [IsAdminOrLogistician]
+
+
+class SeuilStockViewSet(viewsets.ModelViewSet):
+    queryset = SeuilStock.objects.all()
+    serializer_class = SeuilStockSerializer
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [IsAdminOrLogistician]
+
+
+def _lot_infos():
+    return [
+        LotInfo(
+            id=lot.id, id_lot=lot.id_lot, centre_id=lot.centre_id,
+            centre_nom=lot.centre.nom, type_ressource=lot.type_ressource,
+            quantite=lot.quantite_totale_lot, date_peremption=lot.date_peremption,
+            conforme=lot.conforme,
+        )
+        for lot in RessourceSubventionnee.objects.select_related("centre")
+    ]
+
+
+class RessourceAnalyseViewSet(viewsets.ViewSet):
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [IsAdminOrLogistician]
+
+    @action(detail=False, methods=["get"], url_path="alertes")
+    def alertes(self, request):
+        seuils = {s.type_ressource: s.seuil_critique for s in SeuilStock.objects.all()}
+        alertes, sans_seuil = calculer_alertes_penurie(_lot_infos(), seuils, timezone.localdate())
+        return Response({"alertes": alertes, "types_sans_seuil": sans_seuil,
+                         "resume": resume_par_niveau(alertes), "nb_seuils": len(seuils),
+                         "horizon_jours": 30})
+
+    @action(detail=False, methods=["get"], url_path="incoherences")
+    def incoherences(self, request):
+        lots = _lot_infos()
+        centres = [CentreInfo(id=c.id, nom=c.nom, capacite=c.capacite_stockage)
+                   for c in CentreDistribution.objects.all()]
+        incoherences = detecter_incoherences(lots, centres, timezone.localdate())
+        return Response({"incoherences": incoherences, "resume": resume_par_niveau(incoherences),
+                         "nb_lots_analyses": len(lots), "nb_centres_analyses": len(centres)})

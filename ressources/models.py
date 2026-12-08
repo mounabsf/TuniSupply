@@ -28,6 +28,24 @@ class EtatLot(models.TextChoices):
     PERIME = "PERIME", "Périmé"
 
 
+class SeuilStock(models.Model):
+    type_ressource = models.CharField("type de ressource", max_length=100, unique=True)
+    seuil_critique = models.DecimalField(
+        "seuil critique",
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+
+    class Meta:
+        ordering = ["type_ressource"]
+        verbose_name = "seuil de pénurie"
+        verbose_name_plural = "seuils de pénurie"
+
+    def __str__(self):
+        return f"{self.type_ressource} ({self.seuil_critique})"
+
+
 class RessourceSubventionnee(models.Model):
     """Lot de ressources subventionnées (classe RessourceSubventionnee du diagramme).
     Relation « stocke » : un centre stocke 0..* lots (composition : si le centre disparaît, ses lots aussi)."""
