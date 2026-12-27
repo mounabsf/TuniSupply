@@ -29,6 +29,11 @@ import IncoherencesVolume from "./pages/IncoherencesVolume.jsx";
 import SeuilsStock from "./pages/SeuilsStock.jsx";
 import AvanceeDetail from "./pages/AvanceeDetail.jsx";
 
+import IntelligenceCentre from "./pages/IntelligenceCentre.jsx";
+import AnalyseComportements from "./pages/AnalyseComportements.jsx";
+import AnalyseDemande from "./pages/AnalyseDemande.jsx";
+import RisquePenurie from "./pages/RisquePenurie.jsx";
+
 import InventoryApp from "./pages/InventoryApp.jsx";
 import Stock from "./pages/Stock.jsx";
 import StockHistorique from "./pages/StockHistorique.jsx";
@@ -70,6 +75,17 @@ export default function App() {
         <Route path="/demandes/:id/modifier" element={<DemandeForm />} />
         <Route path="/regroupement" element={<Regroupement />} />
 <Route path="/demandes/avancees/:slug" element={<AvanceeDetail />} />
+        {/* ===== Module Carte & Intelligence IA (Mouna) : rôles alignés sur ia/permissions.py ===== */}
+        <Route element={<RequireAuth roles={["ADMIN", "INSPECTEUR", "GROSSISTE", "LOGISTICIEN"]} />}>
+          <Route path="/intelligence" element={<IntelligenceCentre />} />
+          <Route path="/intelligence/penurie" element={<RisquePenurie />} />
+        </Route>
+        <Route element={<RequireAuth roles={["ADMIN", "INSPECTEUR"]} />}>
+          <Route path="/intelligence/comportements" element={<AnalyseComportements />} />
+        </Route>
+        <Route element={<RequireAuth roles={["ADMIN", "INSPECTEUR", "GROSSISTE"]} />}>
+          <Route path="/intelligence/demandes/:id" element={<AnalyseDemande />} />
+        </Route>
         {/* ===== Module Ressources (Oumaima) ===== */}
         <Route path="/ressources" element={<Ressources />} />
         <Route path="/ressources/nouveau" element={<LotForm />} />

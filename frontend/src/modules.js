@@ -1,7 +1,7 @@
 import { ALERTES_ACTIVE, LIEES_ACTIVE } from "./anomaliesConfig.js";
 import {
   AlertTriangle, Boxes, Brain, ClipboardList, Gauge, Map, MapPinned,
-  PlusCircle, ShieldAlert, Sparkles, Truck, Warehouse, Bell,
+  PlusCircle, ShieldAlert, Truck, Warehouse, Bell,
   Package, Route, Search, UserCog, UserPlus, Users, Building2,
 } from "lucide-react";
 
@@ -122,14 +122,15 @@ actions: [
     icon: Brain,
     base: "/intelligence",
     prefixes: ["/intelligence"],
-    ready: false,
-    description: "Carte interactive et modèles prédictifs.",
+    ready: true,
+    // Rôles de l'API /api/ia/ (voir ia/permissions.py) : le commerçant n'y a pas accès
+    roles: ["ADMIN", "INSPECTEUR", "GROSSISTE", "LOGISTICIEN"],
+    description: "Analyses assistées par Gemini : comportements suspects et risque de pénurie.",
     tone: { bg: "bg-teal-50", text: "text-teal-600", grad: "from-teal-500 to-cyan-600" },
     actions: [
-      { label: "Carte interactive", icon: Map },
-      { label: "Prédiction de pénurie", icon: Brain },
-      { label: "Matching demandes / grossistes", icon: Sparkles },
-      { label: "Risque de spéculation", icon: ShieldAlert },
+      { label: "Centre d'analyse IA", icon: Brain, to: "/intelligence", end: true, roles: ["ADMIN", "INSPECTEUR", "GROSSISTE"] },
+      { label: "Comportements suspects", icon: ShieldAlert, to: "/intelligence/comportements", roles: ["ADMIN", "INSPECTEUR"] },
+      { label: "Risque de pénurie", icon: Map, to: "/intelligence/penurie" },
     ],
   },
   {
