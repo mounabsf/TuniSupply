@@ -8,7 +8,7 @@ export function Nombre({ valeur, suffixe = "" }) {
 }
 
 // ---------- Jauge « pouls de la distribution » ----------
-export function Jauge({ score, clair = false }) {
+export function Jauge({ score, clair = false, compact = false }) {
   const [affiche, setAffiche] = useState(0);
   useEffect(() => {
     const t = setTimeout(() => setAffiche(score), 150); // déclenche l'animation CSS
@@ -26,7 +26,7 @@ export function Jauge({ score, clair = false }) {
   );
   return (
     <div className="text-center">
-      <svg viewBox="0 0 200 175" className="mx-auto w-full max-w-[15rem]" role="img" aria-label={`Indice de santé : ${score} sur 100`}>
+      <svg viewBox="0 0 200 175" className={`mx-auto w-full ${compact ? "max-w-[10.5rem]" : "max-w-[15rem]"}`} role="img" aria-label={`Indice de santé : ${score} sur 100`}>
         {anneau(ARC, clair ? "#f4eedd" : "rgba(255,255,255,0.15)")}
         {anneau(ARC * (affiche / 100), couleur, { style: { transition: "stroke-dasharray 1.4s cubic-bezier(.2,.8,.2,1)" } })}
         <text x="100" y="105" textAnchor="middle" fontSize="44" fontWeight="800" fill={clair ? "#33291e" : "#fff"}><Nombre valeur={score} /></text>
@@ -51,8 +51,8 @@ export function Mini({ data, couleur = COULEURS.terracotta }) {
 }
 
 // ---------- Courbes sur 14 jours (aire + ligne) ----------
-export function Courbes({ series, dates }) {
-  const W = 640, H = 230, PX = 34, PT = 14, PB = 28;
+export function Courbes({ series, dates, largeur = 640, hauteur, prefixe = "aire" }) {
+  const W = largeur, H = hauteur || (largeur < 400 ? 200 : 230), PX = 34, PT = 14, PB = 28;
   const max = Math.max(1, ...series.flatMap((s) => s.data));
   const haut = Math.max(4, max);                       // l'axe ne descend pas sous 4 graduations
   const x = (i) => PX + (i / (dates.length - 1)) * (W - PX - 10);
@@ -63,7 +63,7 @@ export function Courbes({ series, dates }) {
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Évolution sur 14 jours">
       <defs>
         {series.map((s, k) => (
-          <linearGradient key={k} id={`aire${k}`} x1="0" y1="0" x2="0" y2="1">
+          <linearGradient key={k} id={`${prefixe}${k}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={s.couleur} stopOpacity="0.28" />
             <stop offset="100%" stopColor={s.couleur} stopOpacity="0" />
           </linearGradient>
@@ -78,12 +78,12 @@ export function Courbes({ series, dates }) {
           </g>
         );
       })}
-      {dates.map((d, i) => (i % 3 === 0 || i === dates.length - 1) && (
+      {dates.map((d, i) => ((i % 3 === 0 && !(largeur < 400 && i >= dates.length - 2)) || i === dates.length - 1) && (
         <text key={d} x={x(i)} y={H - 8} textAnchor="middle" fontSize="10" fill="#ac9d7d">{jour(d)}</text>
       ))}
       {series.map((s, k) => (
         <g key={s.nom}>
-          <path d={`${ligne(s.data)} L${x(s.data.length - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill={`url(#aire${k})`} />
+          <path d={`${ligne(s.data)} L${x(s.data.length - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill={`url(#${prefixe}${k})`} />
           <path d={ligne(s.data)} fill="none" stroke={s.couleur} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           {s.data.map((v, i) => (
             <circle key={i} cx={x(i)} cy={y(v)} r={i === s.data.length - 1 ? 4.5 : 8}
@@ -98,13 +98,13 @@ export function Courbes({ series, dates }) {
 }
 
 // ---------- Anneau (répartition) ----------
-export function Anneau({ parts, centre, legende }) {
+export function Anneau({ parts, centre, legende, compact = false }) {
   const total = parts.reduce((t, p) => t + p.value, 0);
   const R = 52, C = 2 * Math.PI * R;
   let cumul = 0;
   return (
-    <div className="flex flex-wrap items-center justify-center gap-6">
-      <svg viewBox="0 0 140 140" className="h-40 w-40 shrink-0" role="img" aria-label={`${legende} : ${total}`}>
+    <div className={`flex flex-wrap items-center justify-center ${compact ? "gap-x-5 gap-y-3" : "gap-6"}`}>
+      <svg viewBox="0 0 140 140" className={`${compact ? "h-32 w-32" : "h-40 w-40"} shrink-0`} role="img" aria-label={`${legende} : ${total}`}>
         <circle cx="70" cy="70" r={R} fill="none" stroke="#f4eedd" strokeWidth="18" />
         {total > 0 && parts.filter((p) => p.value > 0).map((p) => {
           const len = (p.value / total) * C;
@@ -120,11 +120,11 @@ export function Anneau({ parts, centre, legende }) {
         <text x="70" y="68" textAnchor="middle" fontSize="26" fontWeight="800" fill="#33291e">{total}</text>
         <text x="70" y="86" textAnchor="middle" fontSize="10" fill="#ac9d7d">{centre}</text>
       </svg>
-      <ul className="space-y-1.5 text-sm">
+      <ul className={`${compact ? "min-w-[9rem] flex-1 space-y-1" : "space-y-1.5"} text-sm`}>
         {parts.map((p) => (
           <li key={p.label} className="flex items-center gap-2 text-slate-600">
-            <span className="h-3 w-3 rounded-full" style={{ background: p.color }} />
-            <span className="w-24">{p.label}</span>
+            <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: p.color }} />
+            <span className={compact ? "flex-1" : "w-24"}>{p.label}</span>
             <span className="font-bold text-slate-800">{p.value}</span>
           </li>
         ))}
@@ -134,12 +134,12 @@ export function Anneau({ parts, centre, legende }) {
 }
 
 // ---------- Barres horizontales ----------
-export function Barres({ items }) {
+export function Barres({ items, compact = false }) {
   const [pret, setPret] = useState(false);
   useEffect(() => { const t = setTimeout(() => setPret(true), 100); return () => clearTimeout(t); }, []);
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <ul className="space-y-4">
+    <ul className={compact ? "space-y-3" : "space-y-4"}>
       {items.map((i) => (
         <li key={i.label}>
           <div className="mb-1 flex justify-between text-sm">

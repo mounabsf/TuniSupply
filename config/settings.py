@@ -49,7 +49,7 @@ INSTALLED_APPS = [
     'fournisseurs',
     'rest_framework',
     'inventory.apps.InventoryConfig',
-
+    'ia',
 ]
 
 MIDDLEWARE = [
@@ -153,5 +153,27 @@ CSRF_TRUSTED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 # Limite les tentatives de connexion / d'inscription (par adresse IP).
 REST_FRAMEWORK = {
-    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "register": "10/hour"},
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "10/min",
+        "register": "10/hour",
+        # Appels qui consomment le quota Gemini (par utilisateur connecté).
+        "ia_analyse": "60/hour",
+    },
 }
+
+
+# ---------- Intelligence artificielle : Google Gemini (app « ia ») ----------
+# La clé n'est JAMAIS écrite dans le code : elle se saisit dans le fichier .env (non versionné).
+# Seul le backend Django parle à Gemini ; le frontend n'a jamais accès à la clé.
+def _env_nombre(nom, defaut, type_=float):
+    """Lit un nombre dans .env ; une valeur absente ou invalide donne la valeur par défaut."""
+    try:
+        return type_(os.getenv(nom, defaut))
+    except (TypeError, ValueError):
+        return type_(defaut)
+
+
+GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or "").strip()
+GEMINI_MODEL = (os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
+GEMINI_TIMEOUT_SECONDS = _env_nombre("GEMINI_TIMEOUT_SECONDS", 30, float)
+GEMINI_MAX_RETRIES = _env_nombre("GEMINI_MAX_RETRIES", 2, int)

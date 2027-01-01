@@ -28,6 +28,12 @@ import Stocks from "./pages/Stocks.jsx";
 import StockForm from "./pages/StockForm.jsx";
 import AvanceeDetail from "./pages/AvanceeDetail.jsx";
 
+import IntelligenceCentre from "./pages/IntelligenceCentre.jsx";
+import AnalyseComportements from "./pages/AnalyseComportements.jsx";
+import AnalyseDemande from "./pages/AnalyseDemande.jsx";
+import RisquePenurie from "./pages/RisquePenurie.jsx";
+
+import InventoryApp from "./pages/InventoryApp.jsx";
 import Stock from "./pages/Stock.jsx";
 import StockHistorique from "./pages/StockHistorique.jsx";
 import Fournisseurs from "./pages/Fournisseurs.jsx";
@@ -68,20 +74,51 @@ export default function App() {
         </Route>
 
         {/* ===== Module Demandes (Mouna) ===== */}
+
+        {/* ===== Module Demandes (Mouna) ===== */}
         <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT", "GROSSISTE"]} />}>
           <Route path="/demandes" element={<Demandes />} />
         </Route>
+
         <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT"]} />}>
           <Route path="/demandes/nouvelle" element={<DemandeForm />} />
-        </Route>
-        <Route element={<RequireAuth roles={["ADMIN", "COMMERCANT"]} />}>
           <Route path="/demandes/:id/modifier" element={<DemandeForm />} />
         </Route>
+
+        {/* ===== Regroupement et affectation de stock ===== */}
         <Route element={<RequireAuth roles={["ADMIN", "GROSSISTE"]} />}>
           <Route path="/regroupement" element={<Regroupement />} />
-        <Route path="/demandes/avancees/:slug" element={<AvanceeDetail />} />
+          <Route path="/demandes/avancees/:slug" element={<AvanceeDetail />} />
           <Route path="/affectation-stock" element={<AffectationStock />} />
         </Route>
+
+        {/* ===== Module Intelligence Artificielle (Mouna) ===== */}
+        <Route element={<RequireAuth roles={["ADMIN", "INSPECTEUR", "GROSSISTE", "LOGISTICIEN"]} />}>
+          <Route path="/intelligence" element={<IntelligenceCentre />} />
+          <Route path="/intelligence/penurie" element={<RisquePenurie />} />
+        </Route>
+
+        <Route element={<RequireAuth roles={["ADMIN", "INSPECTEUR"]} />}>
+          <Route path="/intelligence/comportements" element={<AnalyseComportements />} />
+        </Route>
+
+        <Route element={<RequireAuth roles={["ADMIN", "INSPECTEUR", "GROSSISTE"]} />}>
+          <Route path="/intelligence/demandes/:id" element={<AnalyseDemande />} />
+        </Route>
+
+        {/* ===== Module Ressources (Oumaima) ===== */}
+        <Route element={<RequireAuth roles={["ADMIN", "LOGISTICIEN", "COMMERCANT"]} />}>
+          <Route path="/ressources" element={<Ressources />} />
+        </Route>
+
+        <Route element={<RequireAuth roles={["ADMIN", "LOGISTICIEN"]} />}>
+          <Route path="/ressources/nouveau" element={<LotForm />} />
+          <Route path="/ressources/:id/modifier" element={<LotForm />} />
+          <Route path="/ressources/seuils" element={<SeuilsStock />} />
+          <Route path="/ressources/alertes" element={<AlertesPenurie />} />
+          <Route path="/ressources/incoherences" element={<IncoherencesVolume />} />
+        </Route>
+
 
         {/* ===== Module Ressources (Oumaima) ===== */}
         <Route element={<RequireAuth roles={["ADMIN", "LOGISTICIEN", "COMMERCANT"]} />}>

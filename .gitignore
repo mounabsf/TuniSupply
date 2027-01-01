@@ -4,6 +4,8 @@ venv/
 .venv/
 .env
 .env.*
+# Le modèle de configuration (sans aucun secret) doit, lui, être versionné
+!.env.example
 
 # Python
 __pycache__/
@@ -29,6 +31,6 @@ venv/
 __pycache__/
 *.pyc
 .env
-
+*.bak
 frontend/node_modules/
 frontend/dist/
