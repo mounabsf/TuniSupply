@@ -6,7 +6,9 @@ function csrfToken() {
 
 async function req(url, options = {}) {
   const method = (options.method || "GET").toUpperCase();
-  const headers = { "Content-Type": "application/json", ...options.headers };
+  // FormData (envoi de photos) : le navigateur fixe lui-même le Content-Type multipart + boundary
+  const estFichier = options.body instanceof FormData;
+  const headers = { ...(estFichier ? {} : { "Content-Type": "application/json" }), ...options.headers };
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) headers["X-CSRFToken"] = csrfToken();
 
   const res = await fetch("/api" + url, { credentials: "same-origin", ...options, headers });
@@ -25,4 +27,5 @@ export const api = {
   put: (url, data) => req(url, { method: "PUT", body: JSON.stringify(data) }),
   patch: (url, data) => req(url, { method: "PATCH", body: JSON.stringify(data) }),
   delete: (url) => req(url, { method: "DELETE" }),
+  upload: (url, formData) => req(url, { method: "POST", body: formData }),
 };

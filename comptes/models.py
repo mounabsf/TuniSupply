@@ -31,7 +31,7 @@ def role_de(user):
     """Rôle d'un utilisateur (None si non connecté). Un superuser est toujours ADMIN."""
     if not user or not user.is_authenticated:
         return None
-    if user.is_superuser:
+    if user.is_superuser or user.is_staff:
         return Role.ADMIN
     profil = getattr(user, "profil", None)
     return profil.role if profil else Role.COMMERCANT

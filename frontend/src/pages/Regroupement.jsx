@@ -328,7 +328,7 @@ export default function Regroupement() {
       )}
 
       {/* Carte avec chiffres clés flottants */}
-      {tous.length > 0 && (
+      {data && !data.message && (
         <div id="carte" className="relative overflow-hidden rounded-[2rem] shadow-xl shadow-[#75452f]/15 ring-1 ring-black/5">
           <CarteRegroupement groupes={tous} focusId={focusEffectif}
             tournee={tourneeVisible ? trajet : null} />

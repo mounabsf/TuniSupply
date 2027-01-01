@@ -16,6 +16,8 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path,include
+from django.conf import settings
+from django.conf.urls.static import static
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -26,6 +28,7 @@ urlpatterns = [
     path("api/", include("comptes.api_urls")),
     path("api/", include("ia.urls")),
     path("api/", include("dashboard.urls")),
+    path("api/", include("inventory.urls")),
     path("api/", include("logistique.api_urls")),
     path("api/", include("fournisseurs.urls")),
     path("api/stocks/", include("stocks.api_urls")),
@@ -34,3 +37,6 @@ urlpatterns = [
 
 
 ]
+
+# Photos téléversées : servies par Django en développement (DEBUG=True)
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

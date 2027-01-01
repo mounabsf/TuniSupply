@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, X } from "lucide-react";
+import { ArrowLeft, Check, Plus, X } from "lucide-react";
 import { api } from "../api.js";
 
 const fmtDate = (date) => date ? new Date(`${date}T00:00:00`).toLocaleDateString("fr-FR") : "—";
@@ -44,8 +44,19 @@ export default function FournisseurHistorique() {
       ) : fournisseur && (
         <>
           <div className="mt-5">
-            <h1 className="text-3xl font-extrabold text-slate-800">Livraisons · {fournisseur.nom}</h1>
-            <p className="mt-1 text-slate-500">Zone couverte : {fournisseur.zone_couverte}</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="text-3xl font-extrabold text-slate-800">Livraisons · {fournisseur.nom}</h1>
+                <p className="mt-1 text-slate-500">Zone couverte : {fournisseur.zone_couverte}</p>
+              </div>
+              {fournisseur.est_archive || ["SUSPENDU", "INACTIF"].includes(fournisseur.statut) ? (
+                <span className="text-sm text-slate-400">Fournisseur indisponible pour de nouvelles livraisons</span>
+              ) : (
+                <Link to={`/fournisseurs/${id}/livraisons/nouvelle`} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+                  <Plus size={16} /> Enregistrer une réception
+                </Link>
+              )}
+            </div>
           </div>
 
           <div className="mt-6 overflow-x-auto rounded-3xl bg-white shadow-lg shadow-slate-200/60">
@@ -56,6 +67,9 @@ export default function FournisseurHistorique() {
                 <thead>
                   <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
                     <th className="px-5 py-4 font-semibold">Date</th>
+                    <th className="px-5 py-4 font-semibold">Prévue</th>
+                    <th className="px-5 py-4 font-semibold">Lot / ressource</th>
+                    <th className="px-5 py-4 font-semibold">Centre</th>
                     <th className="px-5 py-4 text-right font-semibold">Quantité livrée</th>
                     <th className="px-5 py-4 font-semibold">Conformité</th>
                     <th className="px-5 py-4 font-semibold">Ponctualité</th>
@@ -65,6 +79,13 @@ export default function FournisseurHistorique() {
                   {livraisons.map((livraison) => (
                     <tr key={livraison.id} className="border-b border-slate-100 last:border-0">
                       <td className="px-5 py-4 text-slate-700">{fmtDate(livraison.date_livraison)}</td>
+                      <td className="px-5 py-4 text-slate-700">{fmtDate(livraison.date_prevue)}</td>
+                      <td className="px-5 py-4 text-slate-700">
+                        {livraison.id_lot
+                          ? <>{livraison.id_lot} · {livraison.type_ressource}</>
+                          : "Historique uniquement"}
+                      </td>
+                      <td className="px-5 py-4 text-slate-700">{livraison.centre_nom || "—"}</td>
                       <td className="px-5 py-4 text-right font-semibold text-slate-800">{Number(livraison.quantite_livree).toLocaleString("fr-FR")}</td>
                       <td className="px-5 py-4">
                         <span className={`inline-flex items-center gap-1 ${livraison.conforme ? "text-emerald-700" : "text-rose-600"}`}>

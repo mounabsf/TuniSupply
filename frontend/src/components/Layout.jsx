@@ -167,7 +167,9 @@ useEffect(() => {
       Avancées
     </p>
 
-    {avancees.map((a) => {
+    {avancees
+      .filter(() => ["ADMIN", "GROSSISTE"].includes(user?.role))
+      .map((a) => {
       const Icone = Icons[a.icone] || Icons.Sparkles;
 
       return (

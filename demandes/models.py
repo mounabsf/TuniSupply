@@ -58,6 +58,7 @@ class DemandeAllocation(models.Model):
     grossiste = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                   null=True, blank=True, related_name="demandes_traitees")  # « traite »
     date_demande = models.DateTimeField(auto_now_add=True)
+    date_acceptation = models.DateTimeField(null=True, blank=True)
     statut = models.CharField(max_length=20, choices=StatutDemande.choices,
                               default=StatutDemande.EN_ATTENTE)
     score_legitime = models.DecimalField(max_digits=5, decimal_places=2, default=0)

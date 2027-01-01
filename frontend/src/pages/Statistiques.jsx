@@ -118,12 +118,16 @@ export default function Statistiques() {
               {k.alertes_urgentes > 0 && ` · ${k.alertes_urgentes} alerte${k.alertes_urgentes > 1 ? "s" : ""} urgente${k.alertes_urgentes > 1 ? "s" : ""} cette semaine`}.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link to="/demandes/nouvelle" className="inline-flex items-center gap-2 rounded-2xl bg-white px-5 py-3 font-bold text-emerald-700 shadow-lg transition hover:-translate-y-0.5">
-                Nouvelle demande <ArrowRight size={17} />
-              </Link>
-              <Link to="/anomalies/nouveau" className="inline-flex items-center gap-2 rounded-2xl border border-white/30 bg-white/10 px-5 py-3 font-bold backdrop-blur-md transition hover:bg-white/20">
-                Signaler une anomalie
-              </Link>
+              {user.role === "COMMERCANT" && (
+                <Link to="/demandes/nouvelle" className="inline-flex items-center gap-2 rounded-2xl bg-white px-5 py-3 font-bold text-emerald-700 shadow-lg transition hover:-translate-y-0.5">
+                  Nouvelle demande <ArrowRight size={17} />
+                </Link>
+              )}
+              {["ADMIN", "INSPECTEUR", "COMMERCANT"].includes(user.role) && (
+                <Link to="/anomalies/nouveau" className="inline-flex items-center gap-2 rounded-2xl border border-white/30 bg-white/10 px-5 py-3 font-bold backdrop-blur-md transition hover:bg-white/20">
+                  Signaler une anomalie
+                </Link>
+              )}
             </div>
           </div>
           <div className="rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-md">

@@ -1,224 +1,615 @@
-import { useCallback, useEffect, useState } from "react";
-import { Check, Download, RefreshCw } from "lucide-react";
-import { api } from "../api.js";
-import { NIVEAUX, ORDRE, fmtNombre } from "../niveaux.js";
-import { telechargerCsv } from "../exportCsv.js";
 
-const MAX_LOTS_AFFICHES = 8;
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Info,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
+import { api } from "../api";
+import { fmtNombre } from "../niveaux";
+import { telechargerCsv } from "../exportCsv";
 
-// Libellés de la comparaison chiffrée, selon la règle qui a détecté l'incohérence
-const COMPARAISONS = {
-  DEPASSEMENT_CAPACITE: ["Volume enregistré", "Capacité"],
-  QUANTITE_ABERRANTE: ["Volume du lot", "Médiane des autres lots"],
-  VOLUME_NON_UTILISABLE: ["Périmé ou non conforme", "Volume total enregistré"],
+const normaliserListe = (data, cles = []) => {
+  if (Array.isArray(data)) return data;
+
+  for (const cle of cles) {
+    if (Array.isArray(data?.[cle])) return data[cle];
+  }
+
+  return [];
 };
 
-// Barre : valeur constatée (plein) comparée à la référence (trait noir)
-function Comparateur({ incoherence }) {
-  const libelles = COMPARAISONS[incoherence.code];
-  if (!libelles || incoherence.reference === null) return null;
+const normaliserTexte = (value) =>
+  String(value ?? "").trim().toLowerCase();
 
-  const { valeur, reference } = incoherence;
-  const max = Math.max(valeur, reference, 1);
-  const couleur = NIVEAUX[incoherence.niveau].barre;
+const titreRegle = (regle) => {
+  const titres = {
+    CAPACITE_DEPASSEE: "Capacité dépassée",
+    VOLUME_ABERRANT: "Volume aberrant",
+    DOUBLON: "Doublon potentiel",
+    PART_NON_UTILISABLE: "Part non utilisable élevée",
+    LOT_NON_CONFORME: "Lot non conforme",
+    CAPACITE: "Capacité dépassée",
+    ABERRANT: "Volume aberrant",
+    DUPLICATE: "Doublon potentiel",
+  };
+
+  const cle = String(regle ?? "").toUpperCase();
 
   return (
-    <div className="mt-4">
-      <div className="relative h-3 rounded-full bg-slate-200">
-        <div className={`absolute inset-y-0 left-0 rounded-full ${couleur}`} style={{ width: `${(valeur / max) * 100}%` }} />
-        <div className="absolute -bottom-1 -top-1 w-0.5 rounded bg-slate-800" style={{ left: `${Math.min(99.5, (reference / max) * 100)}%` }} />
-      </div>
-      <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs font-semibold text-slate-500">
-        <span>{libelles[0]} · <strong className="text-slate-800">{fmtNombre(valeur)}</strong></span>
-        <span>{libelles[1]} · <strong className="text-slate-800">{fmtNombre(reference)}</strong></span>
-      </div>
-    </div>
+    titres[cle] ??
+    String(regle ?? "Incohérence").replaceAll("_", " ").toLowerCase()
   );
-}
+};
+
+const couleurRegle = (regle) => {
+  const cle = String(regle ?? "").toUpperCase();
+
+  if (cle.includes("CAPACITE") || cle.includes("ABERRANT")) {
+    return "border-red-200 bg-red-50 text-red-800";
+  }
+
+  if (cle.includes("DOUBLON") || cle.includes("DUPLICATE")) {
+    return "border-amber-200 bg-amber-50 text-amber-800";
+  }
+
+  return "border-orange-200 bg-orange-50 text-orange-800";
+};
+
+const creerLienNouveauLot = (idLot, centreId, typeRessource) => {
+  const params = new URLSearchParams();
+
+  if (centreId) params.set("centre", centreId);
+  if (idLot) params.set("id_lot", idLot);
+  if (typeRessource) params.set("type_ressource", typeRessource);
+
+  return `/ressources/nouveau?${params.toString()}`;
+};
 
 export default function IncoherencesVolume() {
-  const [data, setData] = useState(null);
+  const [incoherences, setIncoherences] = useState([]);
+  const [lots, setLots] = useState([]);
+  const [centres, setCentres] = useState([]);
+
+  const [filtre, setFiltre] = useState("TOUS");
+  const [recherche, setRecherche] = useState("");
+
+  const [chargement, setChargement] = useState(true);
+  const [actualisation, setActualisation] = useState(false);
   const [erreur, setErreur] = useState("");
-  const [regle, setRegle] = useState("");
-  const [majA, setMajA] = useState(null);
 
-  const charger = useCallback(
-    () =>
-      api
-        .get("/ressources/incoherences/")
-        .then((d) => {
-          setData(d);
-          setMajA(new Date());
-          setErreur("");
-        })
-        .catch(() => setErreur("Impossible de charger l'analyse.")),
-    []
-  );
+  const charger = useCallback(async (silencieux = false) => {
+    if (silencieux) setActualisation(true);
+    else setChargement(true);
 
-  // Contrôle en temps réel : rechargement automatique toutes les 10 secondes
+    setErreur("");
+
+    try {
+      const [incoherencesData, lotsData, centresData] = await Promise.all([
+        api.get("/ressources/incoherences/"),
+        api.get("/ressources/lots/"),
+        api.get("/ressources/centres/"),
+      ]);
+
+      setIncoherences(
+        normaliserListe(incoherencesData, ["incoherences", "results"])
+      );
+      setLots(normaliserListe(lotsData, ["results"]));
+      setCentres(normaliserListe(centresData, ["results"]));
+    } catch (e) {
+      setErreur(
+        e?.detail ||
+          e?.message ||
+          "Impossible de charger les incohérences."
+      );
+    } finally {
+      setChargement(false);
+      setActualisation(false);
+    }
+  }, []);
+
   useEffect(() => {
     charger();
-    const minuteur = setInterval(charger, 10000);
-    return () => clearInterval(minuteur);
+
+    const intervalle = setInterval(() => charger(true), 10000);
+
+    return () => clearInterval(intervalle);
   }, [charger]);
 
-  const compteur = (code) => (data ? data.incoherences.filter((i) => i.code === code).length : 0);
-  const liste = data ? data.incoherences.filter((i) => !regle || i.code === regle) : [];
+  const reglesDisponibles = useMemo(() => {
+    return [
+      ...new Set(
+        incoherences
+          .map((item) => item.regle ?? item.type ?? item.nature)
+          .filter(Boolean)
+      ),
+    ];
+  }, [incoherences]);
 
-  // Exporte les incohérences affichées (le filtre par contrôle est respecté)
-  const exporter = () =>
-    telechargerCsv(
-      "incoherences-volume",
-      [
-        ["Contrôle", (i) => i.titre],
-        ["Niveau", (i) => i.niveau_label],
-        ["Centre", (i) => i.centre_nom],
-        ["Valeur constatée", (i) => i.valeur],
-        ["Référence", (i) => i.reference],
-        ["Lots concernés", (i) => i.lots.join(" | ")],
-        ["Message", (i) => i.message],
-      ],
-      liste
+  const incoherencesFiltrees = useMemo(() => {
+    const terme = normaliserTexte(recherche);
+
+    return incoherences.filter((item) => {
+      const regle = item.regle ?? item.type ?? item.nature ?? "";
+
+      const correspondRegle =
+        filtre === "TOUS" || String(regle).toUpperCase() === filtre;
+
+      const texte = [
+        item.message,
+        item.type_ressource,
+        item.centre_nom,
+        item.regle,
+        item.type,
+        item.nature,
+        ...(Array.isArray(item.lots) ? item.lots : []),
+      ]
+        .flat()
+        .join(" ");
+
+      return correspondRegle && normaliserTexte(texte).includes(terme);
+    });
+  }, [incoherences, filtre, recherche]);
+
+  const trouverCentre = (nom) =>
+    centres.find(
+      (centre) => normaliserTexte(centre.nom) === normaliserTexte(nom)
     );
 
+  const trouverLot = (idLot, centreNom) => {
+    const reference = normaliserTexte(idLot);
+    const nomCentre = normaliserTexte(centreNom);
+
+    return lots.find((lot) => {
+      if (normaliserTexte(lot.id_lot) !== reference) return false;
+
+      if (!nomCentre) return true;
+
+      return normaliserTexte(lot.centre_nom) === nomCentre;
+    });
+  };
+
+  const lienVersLot = (idLot, incoherence) => {
+    const centreNom =
+      incoherence.centre_nom ??
+      incoherence.centre ??
+      "";
+
+    const lot = trouverLot(idLot, centreNom);
+
+    if (lot?.id) {
+      return `/ressources/${lot.id}/modifier`;
+    }
+
+    const centre = trouverCentre(centreNom);
+
+    return creerLienNouveauLot(
+      idLot,
+      centre?.id,
+      incoherence.type_ressource
+    );
+  };
+
+  const extraireReferences = (item) => {
+    if (!Array.isArray(item.lots)) return [];
+
+    return item.lots
+      .map((lot) => {
+        if (typeof lot === "string" || typeof lot === "number") {
+          return { id_lot: String(lot) };
+        }
+
+        return {
+          id_lot: lot.id_lot ?? lot.reference ?? lot.lot ?? "",
+          centre_nom: lot.centre_nom ?? item.centre_nom,
+          quantite: lot.quantite,
+        };
+      })
+      .filter((lot) => lot.id_lot);
+  };
+
+  const exporter = () => {
+    if (!incoherencesFiltrees.length) return;
+
+    const lignes = incoherencesFiltrees.map((item) => ({
+      Règle: titreRegle(item.regle ?? item.type ?? item.nature),
+      Ressource: item.type_ressource ?? "",
+      Centre: item.centre_nom ?? "",
+      Message: item.message ?? "",
+      Lots: extraireReferences(item)
+        .map((lot) => lot.id_lot)
+        .join(", "),
+    }));
+
+    telechargerCsv(lignes, "incoherences-ressources.csv");
+  };
+
+  const compteurs = useMemo(() => {
+    const resultat = {};
+
+    incoherences.forEach((item) => {
+      const cle = String(
+        item.regle ?? item.type ?? item.nature ?? "AUTRE"
+      ).toUpperCase();
+
+      resultat[cle] = (resultat[cle] ?? 0) + 1;
+    });
+
+    return resultat;
+  }, [incoherences]);
+
+  if (chargement) {
+    return (
+      <div className="flex min-h-64 items-center justify-center text-stone-500">
+        <RefreshCw className="mr-2 h-5 w-5 animate-spin" />
+        Analyse des données en cours...
+      </div>
+    );
+  }
+
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <main className="space-y-6">
+      <header className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-800">Incohérences de <em>volume</em></h1>
-          <p className="text-slate-500">Contrôle automatique des volumes enregistrés dans les stocks de gros.</p>
+          <p className="text-sm font-semibold uppercase tracking-widest text-orange-700">
+            Contrôle de cohérence
+          </p>
+
+          <h1 className="mt-1 font-[Fraunces] text-3xl font-semibold text-stone-900">
+            Incohérences de volume
+          </h1>
+
+          <p className="mt-2 max-w-2xl text-sm text-stone-500">
+            Détection des anomalies de capacité, des volumes inhabituels, des
+            doublons potentiels et des quantités non utilisables.
+          </p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <button onClick={charger} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-            <RefreshCw size={14} /> Actualiser
-          </button>
+
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={exporter}
-            disabled={!data || liste.length === 0}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            disabled={!incoherencesFiltrees.length}
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 shadow-sm transition hover:border-orange-200 hover:bg-orange-50 hover:text-orange-900 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Download size={14} /> Exporter en CSV
+            <Download size={16} />
+            Exporter
+          </button>
+
+          <button
+            onClick={() => charger(true)}
+            disabled={actualisation}
+            className="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md disabled:opacity-60"
+          >
+            <RefreshCw
+              size={16}
+              className={actualisation ? "animate-spin" : ""}
+            />
+            Actualiser
           </button>
         </div>
-      </div>
+      </header>
 
-      {erreur && <p className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-600">{erreur}</p>}
-      {!data && !erreur && <p className="mt-10 text-center text-slate-400">Chargement…</p>}
+      {erreur && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+        >
+          <AlertTriangle size={17} className="shrink-0" />
+          <span>{erreur}</span>
+          <button
+            onClick={() => setErreur("")}
+            aria-label="Fermer le message d'erreur"
+            className="ml-auto rounded-lg p-1 transition hover:bg-red-100"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
-      {data && (
-        <>
-          {/* ===== Résumé par niveau ===== */}
-          <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {ORDRE.map((niveau) => {
-              const n = NIVEAUX[niveau];
-              return (
-                <div key={niveau} className="card p-5">
-                  <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    <span className={`h-2.5 w-2.5 rounded-full ${n.point}`} /> {n.label}
-                  </p>
-                  <p className="mt-1 font-serif text-3xl font-bold text-slate-800">{data.resume[niveau]}</p>
-                  <p className="text-xs text-slate-400">incohérence{data.resume[niveau] > 1 ? "s" : ""}</p>
-                </div>
-              );
-            })}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <button
+          onClick={() => setFiltre("TOUS")}
+          className={`group rounded-2xl border bg-white p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-md ${
+            filtre === "TOUS"
+              ? "border-orange-300 ring-2 ring-orange-100"
+              : "border-stone-200 hover:border-orange-200"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-stone-500">
+              Incohérences détectées
+            </p>
+            <div className="rounded-xl bg-orange-50 p-2 text-orange-800 transition group-hover:scale-110">
+              <AlertTriangle size={19} />
+            </div>
           </div>
 
-          {majA && (
-            <p className="mt-3 flex items-center gap-2 text-xs text-slate-400">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-              {data.nb_lots_analyses} lot{data.nb_lots_analyses > 1 ? "s" : ""} analysé{data.nb_lots_analyses > 1 ? "s" : ""} dans {data.nb_centres_analyses} centre{data.nb_centres_analyses > 1 ? "s" : ""}
-              · mise à jour automatique · dernière actualisation à {majA.toLocaleTimeString("fr-FR")}
-            </p>
-          )}
+          <p className="mt-3 text-3xl font-semibold tabular-nums text-stone-900">
+            {incoherences.length}
+          </p>
+        </button>
 
-          {/* ===== Filtre par règle de contrôle ===== */}
-          <div className="mt-6 flex flex-wrap gap-2">
+        {reglesDisponibles.slice(0, 3).map((regle) => {
+          const cle = String(regle).toUpperCase();
+          const actif = filtre === cle;
+
+          return (
             <button
-              onClick={() => setRegle("")}
-              className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-                regle === "" ? "bg-emerald-600 text-white" : "bg-white text-slate-500 hover:bg-emerald-50"
+              key={regle}
+              onClick={() => setFiltre(actif ? "TOUS" : cle)}
+              className={`group rounded-2xl border bg-white p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-md ${
+                actif
+                  ? "border-orange-300 ring-2 ring-orange-100"
+                  : "border-stone-200 hover:border-orange-200"
               }`}
             >
-              Toutes ({data.resume.total})
-            </button>
-            {data.regles.map((r) => (
-              <button
-                key={r.code}
-                onClick={() => setRegle(regle === r.code ? "" : r.code)}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-                  regle === r.code ? "bg-emerald-600 text-white" : "bg-white text-slate-500 hover:bg-emerald-50"
-                }`}
-              >
-                {r.titre} ({compteur(r.code)})
-              </button>
-            ))}
-          </div>
-
-          {/* ===== Liste des incohérences ===== */}
-          <div className="mt-5 space-y-5">
-            {data.incoherences.length === 0 ? (
-              <div className="card flex items-center gap-4 p-8">
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700">
-                  <Check size={24} />
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-stone-500">
+                  {titreRegle(regle)}
+                </p>
+                <span
+                  className={`rounded-lg p-2 transition group-hover:scale-110 ${
+                    couleurRegle(regle)
+                  }`}
+                >
+                  <AlertTriangle size={18} />
                 </span>
-                <div>
-                  <p className="text-lg font-bold text-slate-800">Aucune incohérence détectée</p>
-                  <p className="text-slate-500">Les volumes enregistrés passent tous les contrôles.</p>
-                </div>
               </div>
-            ) : liste.length === 0 ? (
-              <p className="p-10 text-center text-slate-400">Aucune incohérence pour ce contrôle.</p>
-            ) : (
-              liste.map((i, index) => {
-                const n = NIVEAUX[i.niveau];
-                return (
-                  <article key={`${i.code}-${index}`} className="card relative overflow-hidden p-6 pl-8">
-                    <span className={`absolute inset-y-0 left-0 w-2 ${n.barre}`} />
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${n.badge}`}>{n.label}</span>
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{i.titre}</span>
-                      <span className="text-sm font-semibold text-slate-500">{i.centre_nom}</span>
-                    </div>
+              <p className="mt-3 text-3xl font-semibold tabular-nums text-stone-900">
+                {compteurs[cle] ?? 0}
+              </p>
+            </button>
+          );
+        })}
+      </section>
 
-                    <p className="mt-3 text-slate-700">{i.message}</p>
+      <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <div className="relative flex-1">
+            <Search
+              size={17}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+            />
 
-                    <Comparateur incoherence={i} />
+            <input
+              type="search"
+              value={recherche}
+              onChange={(e) => setRecherche(e.target.value)}
+              placeholder="Rechercher une ressource, un centre, un lot..."
+              className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-10 text-sm outline-none transition focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100"
+            />
 
-                    {i.lots.length > 0 && (
-                      <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Lots concernés</span>
-                        {i.lots.slice(0, MAX_LOTS_AFFICHES).map((id) => (
-                          <span key={id} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{id}</span>
-                        ))}
-                        {i.lots.length > MAX_LOTS_AFFICHES && (
-                          <span className="text-xs font-semibold text-slate-400">+ {i.lots.length - MAX_LOTS_AFFICHES} autres</span>
-                        )}
-                      </div>
-                    )}
-                  </article>
-                );
-              })
+            {recherche && (
+              <button
+                type="button"
+                onClick={() => setRecherche("")}
+                aria-label="Effacer la recherche"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 transition hover:text-stone-800"
+              >
+                <X size={16} />
+              </button>
             )}
           </div>
 
-          {/* ===== Méthode de contrôle : transparente, sans IA ===== */}
-          <details className="card mt-8 p-6">
-            <summary className="cursor-pointer text-lg font-bold text-slate-800">Comment les incohérences sont-elles détectées ?</summary>
-            <p className="mt-3 text-sm text-slate-500">
-              Quatre contrôles à règles chiffrées et vérifiables, pas de modèle d'intelligence artificielle.
-            </p>
-            <ul className="mt-4 space-y-3">
-              {data.regles.map((r) => (
-                <li key={r.code} className="rounded-2xl bg-slate-50 p-4">
-                  <p className="font-bold text-slate-800">{r.titre}</p>
-                  <p className="mt-1 text-sm text-slate-600">{r.description}</p>
-                </li>
-              ))}
-            </ul>
-          </details>
-        </>
+          <select
+            value={filtre}
+            onChange={(e) => setFiltre(e.target.value)}
+            className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm text-stone-800 outline-none transition focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100"
+            aria-label="Filtrer par type d'incohérence"
+          >
+            <option value="TOUS">Toutes les règles</option>
+
+            {reglesDisponibles.map((regle) => (
+              <option key={regle} value={String(regle).toUpperCase()}>
+                {titreRegle(regle)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
+          <p className="text-xs text-stone-500">
+            {incoherencesFiltrees.length} résultat(s) sur {incoherences.length}
+          </p>
+
+          {(filtre !== "TOUS" || recherche) && (
+            <button
+              onClick={() => {
+                setFiltre("TOUS");
+                setRecherche("");
+              }}
+              className="text-xs font-semibold text-orange-800 transition hover:text-orange-950"
+            >
+              Réinitialiser les filtres
+            </button>
+          )}
+        </div>
+      </section>
+
+      {incoherencesFiltrees.length === 0 ? (
+        <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-10 text-center shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+            <CheckCircle2 size={29} />
+          </div>
+
+          <h2 className="mt-4 text-lg font-semibold text-emerald-900">
+            Aucune incohérence trouvée
+          </h2>
+
+          <p className="mt-1 text-sm text-emerald-800">
+            Aucune anomalie ne correspond aux critères sélectionnés.
+          </p>
+
+          {(filtre !== "TOUS" || recherche) && (
+            <button
+              onClick={() => {
+                setFiltre("TOUS");
+                setRecherche("");
+              }}
+              className="mt-4 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-100"
+            >
+              Réinitialiser les filtres
+            </button>
+          )}
+        </section>
+      ) : (
+        <section className="space-y-4">
+          {incoherencesFiltrees.map((item, index) => {
+            const regle = item.regle ?? item.type ?? item.nature;
+            const references = extraireReferences(item);
+
+            return (
+              <article
+                key={`${regle}-${index}`}
+                className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition duration-200 hover:border-orange-200 hover:shadow-md"
+              >
+                <div className="flex flex-col justify-between gap-3 border-b border-stone-100 p-5 sm:flex-row sm:items-start">
+                  <div className="flex min-w-0 gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-800">
+                      <AlertTriangle size={21} />
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-semibold text-stone-900">
+                          {titreRegle(regle)}
+                        </h2>
+
+                        <span
+                          className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${couleurRegle(
+                            regle
+                          )}`}
+                        >
+                          À vérifier
+                        </span>
+                      </div>
+
+                      <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                        {item.message || "Une incohérence a été détectée."}
+                      </p>
+                    </div>
+                  </div>
+
+                  {item.type_ressource && (
+                    <span className="shrink-0 self-start rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-700">
+                      {item.type_ressource}
+                    </span>
+                  )}
+                </div>
+
+                {(item.centre_nom || item.quantite_totale != null) && (
+                  <div className="grid gap-3 border-b border-stone-100 bg-stone-50/40 p-5 sm:grid-cols-2">
+                    {item.centre_nom && (
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-stone-400">
+                          Centre concerné
+                        </p>
+                        <p className="mt-1 font-medium text-stone-800">
+                          {item.centre_nom}
+                        </p>
+                      </div>
+                    )}
+
+                    {item.quantite_totale != null && (
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-stone-400">
+                          Quantité détectée
+                        </p>
+                        <p className="mt-1 font-semibold tabular-nums text-stone-800">
+                          {fmtNombre(item.quantite_totale)}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="p-5">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-stone-800">
+                      Lots concernés
+                    </h3>
+
+                    <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+                      {references.length} lot(s)
+                    </span>
+                  </div>
+
+                  {references.length === 0 ? (
+                    <p className="rounded-xl bg-stone-50 p-4 text-sm text-stone-500">
+                      Aucune référence de lot n'est associée à cette
+                      incohérence.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {references.map((lot, lotIndex) => (
+                        <div
+                          key={`${lot.id_lot}-${lotIndex}`}
+                          className="flex flex-col justify-between gap-2 rounded-xl border border-stone-100 bg-stone-50 p-3 transition hover:border-orange-200 hover:bg-orange-50/40 sm:flex-row sm:items-center"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-stone-800">
+                              {lot.id_lot}
+                            </p>
+
+                            <p className="mt-1 text-xs text-stone-500">
+                              {lot.centre_nom ||
+                                item.centre_nom ||
+                                "Centre non précisé"}
+
+                              {lot.quantite != null
+                                ? ` · ${fmtNombre(lot.quantite)}`
+                                : ""}
+                            </p>
+                          </div>
+
+                          <Link
+                            to={lienVersLot(lot.id_lot, {
+                              ...item,
+                              centre_nom: lot.centre_nom ?? item.centre_nom,
+                            })}
+                            className="inline-flex items-center gap-2 self-start rounded-lg px-3 py-2 text-sm font-semibold text-orange-800 transition hover:bg-orange-100 hover:text-orange-950 sm:self-auto"
+                          >
+                            Examiner le lot
+                            <ExternalLink size={15} />
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </section>
       )}
-    </div>
+
+      <section className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-5">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-blue-100 p-2 text-blue-800">
+            <Info className="h-5 w-5" />
+          </div>
+
+          <div>
+            <h2 className="font-semibold text-blue-950">
+              À propos de l'analyse
+            </h2>
+
+            <p className="mt-1 text-sm leading-relaxed text-blue-900">
+              Les incohérences sont des signaux de vérification. Une valeur
+              inhabituelle ou un doublon potentiel ne signifie pas
+              automatiquement qu'une erreur a été commise. Vérifiez les
+              informations du lot avant de les modifier.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
   );
 }

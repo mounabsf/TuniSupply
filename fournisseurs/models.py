@@ -28,6 +28,14 @@ class Livraison(models.Model):
 
     # PROTECT : un fournisseur ne peut pas être supprimé tant qu'il a un historique.
     fournisseur = models.ForeignKey(Fournisseur, on_delete=models.PROTECT, related_name="livraisons")
+    ressource = models.OneToOneField(
+        "ressources.RessourceSubventionnee",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="livraison",
+    )
+    date_prevue = models.DateField(null=True, blank=True)
     date_livraison = models.DateField()
     quantite_livree = models.DecimalField(max_digits=12, decimal_places=2)
     conforme = models.BooleanField(default=True)
